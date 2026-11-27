@@ -1,20 +1,20 @@
-# OpenMontage - Global Configuration
+# OpenMontage — Origin Loop Edition Configuration
 
 llm:
-  provider: anthropic            # anthropic | openai | gemini | openrouter | ollama | mistral | minimax
+  provider: gemini               # anthropic | openai | gemini | openrouter | ollama | mistral | minimax
   model: null                    # null = use provider default
   temperature: 0.7
   max_tokens: 4096
 
 budget:
-  mode: warn                     # observe | warn | cap
-  total_usd: 10.00
+  mode: cap                      # observe | warn | cap (strictly enforced for Origin Loop)
+  total_usd: 5.00
   reserve_pct: 0.10              # holdback for retries / cleanup
   single_action_approval_usd: 0.50
   require_approval_for_new_paid_tool: true
 
 checkpoint:
-  policy: guided                 # guided | manual_all | auto_noncreative
+  policy: guided                 # Origin Loop uses 2 checkpoints: proposal (Checkpoint 1) & compose (Checkpoint 2)
   storage_dir: pipeline          # relative to project root
 
 output:
@@ -23,7 +23,7 @@ output:
   default_audio_codec: aac
   default_resolution: "1920x1080"
   default_fps: 30
-  default_crf: 23
+  default_crf: 18
 
 paths:
   pipeline_dir: pipeline
@@ -31,3 +31,15 @@ paths:
   styles_dir: styles
   skills_dir: skills
   output_dir: output
+
+# Origin Loop Studio Performance & Pipeline Defaults
+origin_loop:
+  default_pipeline: origin-loop
+  default_playbook: origin-loop
+  default_hero_clip_mode: flow_dropin   # flow_dropin ($0 video API via Google Flow) | cloud_api (Veo / Gemini Omni / fal)
+  research_search_cap: 8                # fast focused research (6-8 targeted high-authority searches)
+  scene_cache_enabled: true             # skip re-rendering unchanged scenes on re-runs
+  fast_preview_default: false           # pass --fast-preview for 720p pacing verification before 1080p export
+  remotion_browser_executable: "/opt/google/chrome/google-chrome"
+  remotion_concurrency: 3               # tuned for 4-core local Linux workstation
+  hyperframes_concurrency: 3

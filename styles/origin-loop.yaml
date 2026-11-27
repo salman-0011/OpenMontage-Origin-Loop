@@ -1,0 +1,106 @@
+identity:
+  name: "Origin Loop"
+  category: custom
+  mood: thrilling, curious, crisp-engineering, cinematic-clarity
+  pace: fast
+  best_for: "Origin Loop (@OriginLoop) science, engineering, technology, sci-fi concept, and hidden history visual explainers (10-12m Long-Form 16:9 and 35-55s Shorts 9:16)"
+
+visual_language:
+  color_palette:
+    primary: ["#0B3B45", "#38BDF8"]
+    accent: ["#FFD400", "#FF7A00"]
+    background: "#070B14"
+    text: "#FFFFFF"
+    muted: "#94A3B8"
+  composition: "High-contrast cinematic framing; single focal subject per beat; dark engineering blueprint grid (#070B14) or clean whiteboard (#F7F7F2) with generous breathing room and strict mobile safe-zones on 9:16"
+  texture: "Crisp progressive vector ink/blueprint strokes, matte 3D engineering renders, photorealistic Nano Banana cutaways, zero stock/archival footage, zero flat PowerPoint bullet slides"
+
+typography:
+  headings:
+    font: "Montserrat"
+    weight: 800
+    tracking: "-0.02em"
+  body:
+    font: "Inter"
+    weight: 700
+    line_height: 1.35
+  code:
+    font: "JetBrains Mono"
+    weight: 600
+  stat_card:
+    font: "Montserrat"
+    weight: 900
+    size_multiplier: 3.6
+  scale_system: "perfect_fourth"
+  weight_matrix:
+    title: 900
+    heading: 800
+    body: 700
+    caption: 800
+
+motion:
+  transitions: [cut, zoom-in, camera-orbit, stroke-wipe, dissolve]
+  animation_style: "Crisp purposeful physics — progressive stroke drawing (stroke-dashoffset), smooth 3D camera orbits, spring callouts with fast settle and zero floaty clutter"
+  pacing_rules:
+    min_scene_hold_seconds: 2.0
+    max_scene_hold_seconds: 10.0
+    text_card_hold_seconds: 2.5
+    stat_card_hold_seconds: 2.5
+    transition_duration_seconds: 0.3
+  entrance: "Progressive draw-in or snappy spring pop (0.88 -> 1.02 -> 1.0) synced to narration word timestamp"
+  exit: "Clean cut or 0.2s directional fade"
+
+audio:
+  voice_style: "Curiosity-driven, emotionally engaging, crisp storyteller cadence (Gemini TTS Charon primary; local Piper TTS fallback)"
+  music_mood: "Driving science-mystery electronic pulse and atmospheric tension beds that evolve across acts"
+  music_volume: 0.14
+  sfx_style: "Precision engineering clicks, subtle whooshes, ink/chalk draw ticks, deep sub-hits on metric reveals"
+  ducking_threshold_db: -6
+  voice_variation_allowed: false
+
+asset_generation:
+  image_prompt_prefix: "cinematic high-detail photorealistic engineering and science visualization, dramatic rim lighting, dark teal and deep navy atmospheric shadows with crisp amber/cyan specular highlights, uncluttered single focal subject, "
+  image_negative_prompt: "text, letters, words, numbers, labels, watermarks, UI overlays, stock photo feel, clip art, PowerPoint slide, bullet points, cartoonish chibi, blurry, cluttered background"
+  diagram_style: "Dark Engineering Blueprint (#070B14 grid, #0B3B45 dark teal panels, #38BDF8 cyan technical strokes, #FFD400 yellow keywords, #FF7A00 orange metrics) or Clean Whiteboard (#F7F7F2 paper with #111827 ink and highlighter sweeps)"
+  consistency_anchors:
+    - "100% custom-generated visual identity — ZERO stock or archival footage (no NASA, Pexels, Unsplash, Wikimedia, Archive.org)"
+    - "ALL CAPS Montserrat ExtraBold / Inter Black hooks and callouts with crisp dark drop shadow"
+    - "White (#FFFFFF) body, Yellow (#FFD400) keywords, Orange (#FF7A00) metrics, Dark Teal (#0B3B45) accents"
+    - "Every visual frame carries purposeful motion (progressive stroke drawing, 3D orbit, map route trace, camera parallax, or Veo-style live clip)"
+
+overlays:
+  stat_card:
+    bg: "#0B1628"
+    border: "#38BDF8"
+    radius: 12
+    shadow: "0 8px 28px rgba(0, 0, 0, 0.55)"
+  key_term:
+    bg: "#0B3B45"
+    text: "#FFD400"
+    radius: 8
+  code_block:
+    bg: "#070B14"
+    text: "#FFFFFF"
+    highlight: "#FF7A00"
+
+quality_rules:
+  - "ZERO stock or archival footage anywhere in the video"
+  - "ZERO visual reuse — every image and video clip SHA-256 verified unique within the episode"
+  - "ZERO static PowerPoint bullet-point slides — LIVE_WHITEBOARD must animate stroke-by-stroke"
+  - "Long-Form (16:9, 10-12 min): average 5-7s per visual beat, hard max 10.0s"
+  - "Shorts (9:16, 35-55s): rapid cuts every 2-3s, zero static holds, strict mobile safe-zone (top 14%, bottom 24%, lower-right 15% clear)"
+  - "Audio/Video stream sync lock <= 0.08s drift; normalized to -14 LUFS"
+  - "Every scientific principle, historical date, statistic, and engineering metric verified across >= 2 independent authoritative sources"
+
+chart_palette:
+  - "#38BDF8"
+  - "#FFD400"
+  - "#FF7A00"
+  - "#0B3B45"
+  - "#FFFFFF"
+  - "#94A3B8"
+
+color_rules:
+  harmony_type: "complementary"
+  contrast_validation: true
+  colorblind_safe: true

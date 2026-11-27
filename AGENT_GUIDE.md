@@ -241,26 +241,18 @@ music_library/
 
 If the folder has tracks, the proposal and asset stages should present them as options alongside generated music. See the proposal-director and asset-director skills for details.
 
-## Available Pipelines
+## Available Pipelines (Origin Loop Edition)
 
 | Pipeline | Best For | Stability |
 |----------|----------|-----------|
-| `animated-explainer` | Topic to fully generated explainer | production |
-| `talking-head` | Footage-led speaker videos | beta |
-| `screen-demo` | Screen recordings and walkthroughs | production |
-| `clip-factory` | Many clips from one long source | beta |
-| `podcast-repurpose` | Podcast highlights and derivatives | beta |
-| `cinematic` | Trailer, teaser, and mood-led edits | production |
-| `documentary-montage` | Retrieval-first montage of real footage from free stock and open archives | beta |
-| `animation` | Motion-graphics and animation-first videos | production |
-| `character-animation` | Local rigged cartoon characters and reusable character acting | beta |
-| `hybrid` | Source footage plus support visuals | production |
-| `avatar-spokesperson` | Presenter-led avatar or lip-sync videos | production |
-| `localization-dub` | Subtitle, dub, and translated variants | beta |
-| `documentary-montage` | Real-footage thematic montage via corpus retrieval | beta |
+| **`origin-loop`** *(Default Channel Master)* | **Origin Loop (`@OriginLoop`)** 100% custom science/engineering/sci-fi/hidden-history explainers (`long_form` 10–12m 16:9 & `short` 35–55s 9:16 independently; 2 human checkpoints; Google Flow `$0` drop-in default + optional Cloud API) | production |
+| `animated-explainer` | Foundation: topic-to-explainer reference pipeline | production |
+| `animation` | Foundation: motion-graphics, HyperFrames/GSAP, and Three.js animation-first | production |
+| `cinematic` | Foundation: high-realism cinematic edit grammar | production |
+| `hybrid` | Foundation: mixed custom visual + motion-graphic assembly | production |
 | `framework-smoke` | Test: minimal 2-stage smoke test | test |
 
-> **Beta pipelines** have not been fully audited. They work, but expect rough edges. Mention this when the user selects one.
+> **Origin Loop Default Routing:** For any `@OriginLoop` video request (Long-Form or Short), route directly to `pipeline_defs/origin-loop.yaml` with `styles/origin-loop.yaml` and read `skills/pipelines/origin-loop/executive-producer.md` first. Stock/archival footage, avatar/talking-head, podcast, screen-demo, and localization pipelines have been pruned on this branch to keep context lean and fast.
 
 ## Mandatory Preflight
 

@@ -62,6 +62,18 @@ class PathsConfig(BaseModel):
     output_dir: str = "output"
 
 
+class OriginLoopConfig(BaseModel):
+    default_pipeline: str = "origin-loop"
+    default_playbook: str = "origin-loop"
+    default_hero_clip_mode: str = "flow_dropin"
+    research_search_cap: int = 8
+    scene_cache_enabled: bool = True
+    fast_preview_default: bool = False
+    remotion_browser_executable: Optional[str] = "/opt/google/chrome/google-chrome"
+    remotion_concurrency: int = 3
+    hyperframes_concurrency: int = 3
+
+
 class OpenMontageConfig(BaseModel):
     """Top-level runtime configuration."""
 
@@ -70,6 +82,7 @@ class OpenMontageConfig(BaseModel):
     checkpoint: CheckpointConfig = Field(default_factory=CheckpointConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
+    origin_loop: OriginLoopConfig = Field(default_factory=OriginLoopConfig)
 
     @classmethod
     def load(cls, config_path: Optional[Path] = None) -> "OpenMontageConfig":

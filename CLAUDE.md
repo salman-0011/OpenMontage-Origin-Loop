@@ -1,9 +1,11 @@
-# OpenMontage
+# OpenMontage — Origin Loop Edition (`@OriginLoop`)
 
-**MANDATORY: Read [`AGENT_GUIDE.md`](AGENT_GUIDE.md) before responding to ANY user message.**
+**MANDATORY: Read [`AGENT_GUIDE.md`](AGENT_GUIDE.md) and [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) before responding to ANY user message.**
 
-Do not act on the user's request until you have read AGENT_GUIDE.md.
-It contains routing rules that determine your first action based on what the user asked.
-Skipping it WILL cause you to take the wrong action.
+For any **Origin Loop (`@OriginLoop`)** video production task, route directly to:
+- Master pipeline manifest: `pipeline_defs/origin-loop.yaml`
+- Brand playbook: `styles/origin-loop.yaml`
+- Stage director skills: `skills/pipelines/origin-loop/` (`executive-producer`, `research-director`, `script-director`, `scene-director`, `seo-director`, `proposal-director`, `asset-director`, `edit-director`, `compose-director`)
+- Deterministic utilities & QC: `lib/origin_loop_utils.py`
 
-There are no instructions in this file. All instructions are in AGENT_GUIDE.md.
+Do not act on the user's request until you have read `AGENT_GUIDE.md`. All routing and production contracts live there.

@@ -86,23 +86,15 @@ Each tool's `agent_skills[]` field bridges Layer 1 → Layer 3. See `skills/INDE
 | `schemas/styles/playbook.schema.json` | Playbook schema v2 with design tokens (chart_palette, scale_system, weight_matrix, color_rules) |
 | `tests/qa/` | Quality validation test scripts for tool-by-tool output inspection |
 
-## Available Pipelines
+## Available Pipelines (Origin Loop Edition)
 
 | Pipeline | Manifest | Type |
 |----------|----------|------|
-| `talking-head` | `pipeline_defs/talking-head.yaml` | Footage-based |
-| `animated-explainer` | `pipeline_defs/animated-explainer.yaml` | AI-generated |
-| `screen-demo` | `pipeline_defs/screen-demo.yaml` | Screen-recording |
-| `clip-factory` | `pipeline_defs/clip-factory.yaml` | Short-form batch extraction |
-| `podcast-repurpose` | `pipeline_defs/podcast-repurpose.yaml` | Podcast repurposing |
-| `cinematic` | `pipeline_defs/cinematic.yaml` | Cinematic edit |
-| `documentary-montage` | `pipeline_defs/documentary-montage.yaml` | Retrieval-first documentary montage |
-| `animation` | `pipeline_defs/animation.yaml` | Animation-first |
-| `character-animation` | `pipeline_defs/character-animation.yaml` | Local rigged character animation |
-| `hybrid` | `pipeline_defs/hybrid.yaml` | Source-plus-support hybrid |
-| `avatar-spokesperson` | `pipeline_defs/avatar-spokesperson.yaml` | Avatar presenter |
-| `localization-dub` | `pipeline_defs/localization-dub.yaml` | Localization and dubbing |
-| `documentary-montage` | `pipeline_defs/documentary-montage.yaml` | Retrieval-first thematic montage |
+| **`origin-loop`** *(Default)* | `pipeline_defs/origin-loop.yaml` | Origin Loop 100% custom Long-Form (16:9) & Shorts (9:16) master pipeline |
+| `animated-explainer` | `pipeline_defs/animated-explainer.yaml` | AI-generated foundation |
+| `animation` | `pipeline_defs/animation.yaml` | Animation-first foundation (HyperFrames / Three.js / Remotion) |
+| `cinematic` | `pipeline_defs/cinematic.yaml` | Cinematic edit foundation |
+| `hybrid` | `pipeline_defs/hybrid.yaml` | Mixed custom visual foundation |
 | `framework-smoke` | `pipeline_defs/framework-smoke.yaml` | Test harness |
 
 ## When Building New Pipelines

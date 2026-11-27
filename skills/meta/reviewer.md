@@ -352,3 +352,25 @@ The templated→atelier inversion (`AGENT_GUIDE.md` → "Composition Authoring M
 
 ### At publish stage (when composition_mode == "atelier"):
 1. All six atelier compose-stage checks above (existence of `atelier` block, stock_reuse, art_direction_declared, scene_distinctness, captions/text dedup, human distinctness review) must show `resolved` in the review record. Any unresolved: **CRITICAL** — "Cannot publish atelier piece with unresolved doctrine or distinctness findings."
+
+## Origin Loop Brand & Quality Lock (`pipeline == "origin-loop"`)
+
+Enforce these channel-level gates on EVERY `origin-loop` episode (both `long_form` 16:9 and `short` 9:16):
+
+1. **Zero Stock / Archival Footage:** Any reference to stock or archival footage sources (NASA, Pexels, Unsplash, Wikimedia, Archive.org) in `scene_plan`, `asset_manifest`, or `edit_decisions` is **CRITICAL** — replace with one of the 5 custom Origin Loop visual modules (`AI_CINEMATIC_CLIP`, `LIVE_WHITEBOARD`, `CONCEPT_3D`, `EXPLAINER_MAP`, `NANO_STILL`).
+2. **2-Source Fact-Check Lock:** Every scientific principle, historical date, statistic, and engineering number in `research_brief` and `script` must carry 2 independent authoritative sources (`source_1`, `source_2`). Missing second source or unverified numeric claim: **CRITICAL**.
+3. **Origin Loop Brand Typography & Palette:** Verify `styles/origin-loop.yaml` compliance:
+   - Headings/hooks/callouts: `Montserrat ExtraBold` / `Inter Black` (ALL CAPS with dark drop shadow)
+   - Colors: White (`#FFFFFF`) body, Yellow (`#FFD400`) keywords, Orange (`#FF7A00`) metrics, Dark Teal (`#0B3B45`) accents, Blueprint Dark (`#070B14`) / Cyan (`#38BDF8`) or Clean Whiteboard (`#F7F7F2`).
+   - Strictly NO static bullet-point PowerPoint slides (`LIVE_WHITEBOARD` must animate stroke-by-stroke).
+4. **Zero-Reuse Visual Lock (SHA-256):** Every image and video clip in an episode must have a unique SHA-256 hash (`lib.origin_loop_utils.verify_origin_loop_qc`). Any duplicate hash: **CRITICAL**.
+5. **A/V Sync, Slideshow-Blocker, Caption Integrity & `cut_check`:**
+   - Audio/Video stream duration drift MUST be **`<= 0.08s`** (`verify_origin_loop_qc`). Exceeding `0.08s`: **CRITICAL**.
+   - Audio normalized to `-14 LUFS`, zero clipping (`max_volume < -0.1 dB`), non-silent.
+   - `composition_validator` slideshow-blocker and `cut_check` must pass (`long_form`: 5–7s avg, max 10s; `short`: 2–3s rapid cuts, mobile safe-zone clear).
+   - `audit_origin_loop_captions()` must pass with **zero orphaned `%`/currency tokens** (e.g. `99` split from `%`) and **zero glued words** (e.g. `EVERYKILOMETRE`). Any violation: **CRITICAL**.
+6. **Production Visual Cleanliness & Physical Route Accuracy (MANDATORY):**
+   - **Zero Internal Developer/Module Badges:** Any visible internal module pill (`LIVE_WHITEBOARD`, `CONCEPT_3D`, `EXPLAINER_MAP`, `NANO_STILL`, `AI_CINEMATIC_CLIP`) on a production render frame is **CRITICAL** (`showDebugBadge` must be `false`).
+   - **Zero Empty Pre-Rendered Whiteboard/Callout Boxes:** Any empty blank callout or formula rectangle sitting on screen before its content arrives is **CRITICAL** — cards must mount and draw progressively on their exact content beat.
+   - **Physically Accurate Map Routes:** Any maritime/subsea/shipping route cutting straight across dry land (continents/peninsulas) instead of following ocean/strait waypoints (e.g., Gibraltar, Suez, Malacca) is **CRITICAL**.
+7. **YouTube SEO & Packaging Completeness:** `seo_packaging.md` must include 3 high-CTR titles (`<= 65 chars`), above-the-fold science/engineering anchored description, `00:00` chapters (`long_form`), `#originloop` + tag cluster, and 2 distinct mobile-readable A/B thumbnail concepts + Nano Banana prompts (max 3 bold words).

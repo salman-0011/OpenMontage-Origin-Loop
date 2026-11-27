@@ -1,0 +1,424 @@
+name: origin-loop
+version: "1.0"
+description: >
+  Unified, fast, 100% custom-generated production pipeline for Origin Loop (@OriginLoop).
+  Handles both Long-Form (10-12 min, 16:9, 5-7s avg visual beat) and Shorts (35-55s, 9:16,
+  2-3s rapid cuts) independently — never auto-slicing Shorts from Long-Form. Zero stock or
+  archival footage. Consolidates human review into 2 fast checkpoints: Pre-Production Lock
+  (with Google Flow prompt export) and Final Delivery.
+category: custom
+stability: production
+
+default_checkpoint_policy: guided
+
+reference_input:
+  supported: true
+  analysis_depth: standard
+  analysis_tools:
+    - video_analyzer
+    - scene_detect
+    - frame_sampler
+    - video_understand
+
+extensions:
+  custom_scripts: true
+  custom_playbooks: true
+  custom_skills: true
+  custom_tools: false
+
+production_modes:
+  - name: flow_dropin
+    description: >
+      DEFAULT ($0 video API cost). At Checkpoint 1, exports copy-pasteable Veo / Google Flow
+      prompts to projects/<id>/hero_clip_prompts.md mapped by scene ID. Automatically ingests
+      any .mp4 clips dropped into projects/<id>/assets/hero_clips/ (stripping audio, normalizing
+      to 30 FPS and target resolution, SHA-256 zero-reuse verified). All LIVE_WHITEBOARD,
+      CONCEPT_3D, EXPLAINER_MAP, and NANO_STILL beats render autonomously.
+    required_tools:
+      - tts_selector
+      - transcriber
+      - video_compose
+      - audio_mixer
+    optional_tools:
+      - hyperframes_compose
+      - threejs_world
+      - threejs_asset_catalog
+      - math_animate
+      - blender_world
+      - image_selector
+      - google_imagen
+      - gemini_fal_image
+      - diagram_gen
+      - freesound_music
+      - pixabay_music
+      - music_library
+    agent_skills:
+      - hyperframes
+      - remotion-best-practices
+      - threejs-world-generation
+      - gsap-timeline
+    best_for:
+      - "Daily/weekly Origin Loop episodes using Google AI Pro credits in Google Flow at $0 video API cost"
+      - "Zero-key local testing and fast 720p preview iteration"
+
+  - name: cloud_api
+    description: >
+      OPTIONAL autonomous cloud AI video mode. Generates AI_CINEMATIC_CLIP beats directly via
+      Google Veo (veo_video) or configured cinematic fallbacks (gemini_omni_video,
+      kling_o3_fal_video, wan_fal_video, ltx_api_video) strictly governed by config.yaml budget
+      cap and itemized cost approval at Checkpoint 1.
+    required_tools:
+      - video_selector
+      - tts_selector
+      - transcriber
+      - video_compose
+      - audio_mixer
+    optional_tools:
+      - veo_video
+      - gemini_omni_video
+      - gemini_omni_fal
+      - kling_o3_fal_video
+      - wan_fal_video
+      - ltx_api_video
+      - image_selector
+      - google_imagen
+      - gemini_fal_image
+      - hyperframes_compose
+      - threejs_world
+      - threejs_asset_catalog
+      - fal_3d
+      - math_animate
+      - blender_world
+      - google_music
+      - fal_elevenlabs_music
+      - freesound_music
+      - pixabay_music
+      - music_library
+    agent_skills:
+      - ai-video-gen
+      - gemini-omni
+      - hyperframes
+      - remotion-best-practices
+      - threejs-world-generation
+    best_for:
+      - "100% hands-free batch runs when FAL_KEY or GOOGLE_API_KEY / Vertex AI is configured"
+
+required_skills:
+  - pipelines/origin-loop/executive-producer
+  - pipelines/origin-loop/research-director
+  - pipelines/origin-loop/script-director
+  - pipelines/origin-loop/scene-director
+  - pipelines/origin-loop/seo-director
+  - pipelines/origin-loop/proposal-director
+  - pipelines/origin-loop/asset-director
+  - pipelines/origin-loop/edit-director
+  - pipelines/origin-loop/compose-director
+  - meta/reviewer
+  - meta/checkpoint-protocol
+
+orchestration:
+  mode: executive-producer
+  skill: pipelines/origin-loop/executive-producer
+  budget_default_usd: 3.00
+  max_revisions_per_stage: 2
+  max_send_backs: 2
+  max_wall_time_minutes: 30
+
+compatible_playbooks:
+  recommended:
+    - origin-loop
+  also_works:
+    - flat-motion-graphics
+  custom_allowed: true
+
+stages:
+  # ── Pre-Production (Autonomous prep -> consolidated into Checkpoint 1) ──
+
+  - name: research
+    skill: pipelines/origin-loop/research-director
+    produces:
+      - research_brief
+    tools_available: []
+    checkpoint_required: false
+    human_approval_default: false
+    review_focus:
+      - "Capped at 6-8 targeted high-authority searches (fast focused research)"
+      - "Every scientific principle, historical date, statistic, and engineering number verified against >= 2 independent authoritative sources"
+      - "Zero hallucinated numbers; research_brief.md written with explicit citations"
+    success_criteria:
+      - "Schema-valid research_brief.json plus human-readable research_brief.md"
+      - "Every numeric claim and date carries source_1 and independent source_2"
+
+  - name: script
+    skill: pipelines/origin-loop/script-director
+    required_artifacts_in:
+      - research_brief
+    produces:
+      - script
+    tools_available: []
+    checkpoint_required: false
+    human_approval_default: false
+    review_focus:
+      - "Immediate high-stakes curiosity/human hook in opening seconds (zero dry intro)"
+      - "Micro-cliffhangers every 60-90s in long_form; vivid analogies instead of textbook prose"
+      - "Natural 3-second mid-video subscribe nudge at 4:00-6:00 mark in long_form"
+      - "Target duration lock: long_form 10-12 min (min 8+ min) OR short 35-55s (built independently)"
+    success_criteria:
+      - "Schema-valid script grounded strictly in 2-source verified research_brief facts"
+
+  - name: scene_plan
+    skill: pipelines/origin-loop/scene-director
+    required_artifacts_in:
+      - script
+    optional_artifacts_in:
+      - research_brief
+    produces:
+      - scene_plan
+    tools_available: []
+    checkpoint_required: false
+    human_approval_default: false
+    review_focus:
+      - "Every scene explicitly tagged with one visual module: AI_CINEMATIC_CLIP | LIVE_WHITEBOARD | CONCEPT_3D | EXPLAINER_MAP | NANO_STILL"
+      - "ZERO stock or archival footage sources anywhere in the plan"
+      - "ZERO static bullet-point PowerPoint slides"
+      - "Pacing lock: 5-7s avg (max 10s) for long_form; 2-3s rapid cuts for short"
+      - "Purposeful restraint — max 1 primary visual mechanism per beat, zero visual clutter"
+    success_criteria:
+      - "Schema-valid scene_plan covering 100% of script duration with module tags and zero asset reuse"
+
+  - name: seo
+    skill: pipelines/origin-loop/seo-director
+    required_artifacts_in:
+      - research_brief
+      - script
+      - scene_plan
+    produces:
+      - seo_packaging
+    tools_available: []
+    checkpoint_required: false
+    human_approval_default: false
+    review_focus:
+      - "3 high-CTR curiosity + science/engineering title options (<= 65 chars)"
+      - "Above-the-fold description (first 2 lines) anchored with core science/engineering/documentary search terms"
+      - "Complete 00:00 timestamped chapters (long_form) and #originloop hashtag"
+      - "Targeted YouTube tag cluster (350-480 chars)"
+      - "2 distinct mobile-readable A/B thumbnail concepts + Nano Banana prompts (max 3 bold words, single uncluttered focal subject)"
+    success_criteria:
+      - "projects/<id>/seo_packaging.md and artifacts/seo_packaging.json written and validated"
+
+  # ── CHECKPOINT 1: Pre-Production Lock (Single Consolidated Human Review) ──
+
+  - name: proposal
+    skill: pipelines/origin-loop/proposal-director
+    required_artifacts_in:
+      - research_brief
+      - script
+      - scene_plan
+      - seo_packaging
+    produces:
+      - proposal_packet
+      - decision_log
+    tools_available: []
+    checkpoint_required: true
+    human_approval_default: true
+    review_focus:
+      - "Presents Research Summary + Audited Script + Scene Plan + Estimated Video/Image API Cost + SEO Titles/Thumbnails in ONE consolidated review"
+      - "Locks production_mode (flow_dropin default at $0 video API cost vs optional cloud_api)"
+      - "Exports copy-pasteable Google Flow / Veo prompts to projects/<id>/hero_clip_prompts.md mapped by scene ID"
+      - "Locks composition runtime (Remotion + HyperFrames hybrid) and records options_considered in decision_log"
+    success_criteria:
+      - "Explicit human approval before asset generation/rendering begins"
+      - "projects/<id>/hero_clip_prompts.md exported when AI_CINEMATIC_CLIP beats exist"
+
+  # ── Autonomous Production (Runs end-to-end after Checkpoint 1 approval) ──
+
+  - name: assets
+    skill: pipelines/origin-loop/asset-director
+    required_artifacts_in:
+      - proposal_packet
+      - script
+      - scene_plan
+    produces:
+      - asset_manifest
+    required_tools:
+      - tts_selector
+      - transcriber
+    optional_tools:
+      - gemini_tts
+      - piper_tts
+      - elevenlabs_tts
+      - image_selector
+      - google_imagen
+      - gemini_fal_image
+      - video_selector
+      - veo_video
+      - gemini_omni_video
+      - gemini_omni_fal
+      - kling_o3_fal_video
+      - wan_fal_video
+      - ltx_api_video
+      - ltx_video_local
+      - threejs_world
+      - threejs_asset_catalog
+      - fal_3d
+      - math_animate
+      - blender_world
+      - diagram_gen
+      - music_library
+      - freesound_music
+      - pixabay_music
+      - google_music
+      - fal_elevenlabs_music
+      - audio_probe
+      - audio_energy
+    tools_available:
+      - tts_selector
+      - gemini_tts
+      - piper_tts
+      - elevenlabs_tts
+      - transcriber
+      - image_selector
+      - google_imagen
+      - gemini_fal_image
+      - video_selector
+      - veo_video
+      - gemini_omni_video
+      - gemini_omni_fal
+      - kling_o3_fal_video
+      - wan_fal_video
+      - ltx_api_video
+      - ltx_video_local
+      - threejs_world
+      - threejs_asset_catalog
+      - fal_3d
+      - math_animate
+      - blender_world
+      - diagram_gen
+      - music_library
+      - freesound_music
+      - pixabay_music
+      - google_music
+      - fal_elevenlabs_music
+      - audio_probe
+      - audio_energy
+    checkpoint_required: false
+    human_approval_default: false
+    review_focus:
+      - "Flow drop-in clips from projects/<id>/assets/hero_clips/ auto-ingested (audio stripped, 30 FPS & exact resolution normalized)"
+      - "ZERO stock/archival footage used"
+      - "100% SHA-256 unique assets (Zero-Reuse Visual Lock)"
+      - "Word-level timestamps extracted from actual generated narration via Whisper"
+      - "Asset cache reused for unchanged scene prompts/inputs"
+    success_criteria:
+      - "Schema-valid asset_manifest with zero duplicate SHA-256 hashes and verified narration + word timestamps"
+
+  - name: edit
+    skill: pipelines/origin-loop/edit-director
+    required_artifacts_in:
+      - asset_manifest
+      - scene_plan
+      - script
+    produces:
+      - edit_decisions
+    tools_available:
+      - audio_probe
+      - audio_energy
+      - subtitle_gen
+      - composition_validator
+    checkpoint_required: false
+    human_approval_default: false
+    review_focus:
+      - "Timeline airtight from 0.00s to narration end; pacing matches long_form (5-7s) or short (2-3s)"
+      - "Zero visual reuse verified across all cuts"
+      - "Slideshow blocker passed (zero static holds)"
+      - "Mobile safe-zone lock enforced on 9:16 Shorts"
+    success_criteria:
+      - "Schema-valid edit_decisions with per-scene cache keys and subtitle track aligned to narration"
+
+  # ── CHECKPOINT 2: Final Delivery (Autonomous Render + QC -> User Delivery) ──
+
+  - name: compose
+    skill: pipelines/origin-loop/compose-director
+    required_artifacts_in:
+      - edit_decisions
+      - asset_manifest
+      - script
+      - seo_packaging
+    produces:
+      - render_report
+      - final_review
+    required_tools:
+      - video_compose
+      - audio_mixer
+    optional_tools:
+      - hyperframes_compose
+      - video_stitch
+      - video_trimmer
+      - audio_enhance
+      - color_grade
+      - subtitle_gen
+      - remotion_caption_burn
+      - frame_sampler
+      - visual_qa
+      - video_understand
+      - composition_validator
+      - export_bundle
+    tools_available:
+      - video_compose
+      - hyperframes_compose
+      - video_stitch
+      - video_trimmer
+      - audio_mixer
+      - audio_enhance
+      - color_grade
+      - subtitle_gen
+      - remotion_caption_burn
+      - frame_sampler
+      - visual_qa
+      - video_understand
+      - composition_validator
+      - export_bundle
+    checkpoint_required: true
+    human_approval_default: true
+    review_focus:
+      - "Scene-level caching used (unchanged scenes skipped); optional --fast-preview 720p supported"
+      - "Origin Loop brand palette & typography enforced (#FFFFFF body, #FFD400 keywords, #FF7A00 metrics, #0B3B45 dark teal, Montserrat ExtraBold / Inter Black)"
+      - "Audio/Video stream sync <= 0.08s drift; normalized to -14 LUFS; zero clipping"
+      - "Zero-Reuse SHA-256 visual check + slideshow blocker + cut_check + visual frame inspection passed"
+    success_criteria:
+      - "Verified final.mp4 + subtitles.srt + seo_packaging.md + hero_clip_prompts.md + final_review (status=pass)"
+
+metadata:
+  channel: "Origin Loop (@OriginLoop)"
+  formats:
+    long_form:
+      aspect_ratio: "16:9"
+      resolution: "1920x1080"
+      fast_preview_resolution: "1280x720"
+      fps: 30
+      target_duration_minutes: [10, 12]
+      min_duration_minutes: 8
+      avg_beat_seconds: [5, 7]
+      max_beat_seconds: 10.0
+      subscribe_cta_window_seconds: [240, 360]
+    short:
+      aspect_ratio: "9:16"
+      resolution: "1080x1920"
+      fast_preview_resolution: "720x1280"
+      fps: 30
+      target_duration_seconds: [35, 55]
+      avg_beat_seconds: [2, 3]
+      max_beat_seconds: 4.0
+      mobile_safe_zone:
+        top_clear_pct: 14
+        bottom_clear_pct: 24
+        lower_right_clear_pct: 15
+  visual_modules:
+    - AI_CINEMATIC_CLIP
+    - LIVE_WHITEBOARD
+    - CONCEPT_3D
+    - EXPLAINER_MAP
+    - NANO_STILL
+  human_checkpoints: 2
+  research_search_cap: 8
+  default_hero_clip_mode: flow_dropin
