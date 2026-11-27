@@ -29,11 +29,13 @@ extensions:
 production_modes:
   - name: flow_dropin
     description: >
-      DEFAULT ($0 video API cost). At Checkpoint 1, exports copy-pasteable Veo / Google Flow
-      prompts to projects/<id>/hero_clip_prompts.md mapped by scene ID. Automatically ingests
+      DEFAULT ($0 video & image API cost). At Checkpoint 1, exports copy-pasteable Veo / Google
+      Flow video prompts to projects/<id>/hero_clip_prompts.md AND Nano Banana still/thumbnail
+      prompts to projects/<id>/nano_still_prompts.md mapped by scene ID. Automatically ingests
       any .mp4 clips dropped into projects/<id>/assets/hero_clips/ (stripping audio, normalizing
-      to 30 FPS and target resolution, SHA-256 zero-reuse verified). All LIVE_WHITEBOARD,
-      CONCEPT_3D, EXPLAINER_MAP, and NANO_STILL beats render autonomously.
+      to 30 FPS and target resolution) and any images dropped into projects/<id>/assets/images/
+      (HD resolution + SHA-256 zero-reuse verified). All LIVE_WHITEBOARD, CONCEPT_3D, and
+      EXPLAINER_MAP beats render autonomously.
     required_tools:
       - tts_selector
       - transcriber
@@ -223,12 +225,13 @@ stages:
     human_approval_default: true
     review_focus:
       - "Presents Research Summary + Audited Script + Scene Plan + Estimated Video/Image API Cost + SEO Titles/Thumbnails in ONE consolidated review"
-      - "Locks production_mode (flow_dropin default at $0 video API cost vs optional cloud_api)"
-      - "Exports copy-pasteable Google Flow / Veo prompts to projects/<id>/hero_clip_prompts.md mapped by scene ID"
+      - "Locks production_mode (flow_dropin default at $0 video & image API cost vs optional cloud_api)"
+      - "Exports copy-pasteable Google Flow / Veo prompts to projects/<id>/hero_clip_prompts.md AND Nano Banana still/thumbnail prompts to projects/<id>/nano_still_prompts.md mapped by scene ID"
       - "Locks composition runtime (Remotion + HyperFrames hybrid) and records options_considered in decision_log"
     success_criteria:
       - "Explicit human approval before asset generation/rendering begins"
       - "projects/<id>/hero_clip_prompts.md exported when AI_CINEMATIC_CLIP beats exist"
+      - "projects/<id>/nano_still_prompts.md exported when NANO_STILL beats or A/B thumbnails exist"
 
   # ── Autonomous Production (Runs end-to-end after Checkpoint 1 approval) ──
 

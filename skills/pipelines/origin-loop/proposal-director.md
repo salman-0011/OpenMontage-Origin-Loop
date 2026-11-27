@@ -3,12 +3,13 @@
 This is **Human Checkpoint 1 of 2** — the ONLY stop before full autonomous asset generation and rendering. Make it crisp, complete, and decision-ready.
 
 ## What You MUST Do Before Presenting Checkpoint 1
-1. **Export Google Flow / Veo Prompt Sheet (Default `flow_dropin` Mode):**
+1. **Export Google Flow / Veo + Nano Banana Prompt Sheets (Default `flow_dropin` Mode — `$0` Video & Image API Cost):**
    - Call `lib.origin_loop_utils.export_hero_clip_prompts(project_dir, scene_plan, fmt=format)` to generate **`projects/<project-id>/hero_clip_prompts.md`** and create **`projects/<project-id>/assets/hero_clips/`**.
-   - Every `AI_CINEMATIC_CLIP` beat in `scene_plan.json` is listed with its exact scene ID, duration, aspect ratio (`16:9` or `9:16`), 100% text-free prompt, and drop-in filename (`assets/hero_clips/<scene_id>.mp4`).
+   - Call `lib.origin_loop_utils.export_nano_still_prompts(project_dir, scene_plan, seo_packaging=seo_packaging, fmt=format)` to generate **`projects/<project-id>/nano_still_prompts.md`** and create **`projects/<project-id>/assets/images/`** + **`projects/<project-id>/assets/thumbnails/`**.
+   - Every `AI_CINEMATIC_CLIP` beat is mapped to `assets/hero_clips/<scene_id>.mp4`, and every `NANO_STILL` beat is mapped to `assets/images/<scene_id>.png` (`.jpg`/`.webp` also accepted), plus A/B thumbnail bases in `assets/thumbnails/thumb_a_bg.png` & `thumb_b_bg.png`.
 2. **Itemize Real API Cost Estimate (Budget Governance):**
-   - Default `flow_dropin` mode: **\$0.00 video API cost** (user generates Flow clips with Google AI Pro credits and drops them into `assets/hero_clips/`).
-   - Itemize optional costs clearly: Nano Banana stills (`google_imagen` / `gemini_fal_image`), Gemini TTS `Charon` vs free local `piper_tts`, optional `cloud_api` video mode (`veo_video` / `gemini_omni_video` / `kling_o3_fal_video` / `wan_fal_video`) strictly capped by `config.yaml` (`budget.mode: cap`).
+   - Default `flow_dropin` mode: **\$0.00 video & image API cost** (user generates Flow clips & Nano Banana stills with Google AI Pro credits and drops them into `assets/hero_clips/` and `assets/images/`).
+   - Itemize optional cloud API costs clearly: Gemini TTS `Charon` (works on Free Tier) vs free local `piper_tts`, optional paid `google_imagen` / `gemini_fal_image` stills, and optional `cloud_api` video mode (`veo_video` / `gemini_omni_video` / `kling_o3_fal_video` / `wan_fal_video`) strictly capped by `config.yaml` (`budget.mode: cap`).
 3. **Log Composition Runtime & Mode Decisions (`decision_log.json`):**
    - Respect OpenMontage's runtime governance contract: present both **Remotion** and **HyperFrames** (plus Manim/Three.js/Blender where used), recommend the Origin Loop hybrid split (**HyperFrames/GSAP** for `LIVE_WHITEBOARD` + `CONCEPT_3D` Three.js, **Remotion** for `NANO_STILL` spring motion + `EXPLAINER_MAP` + word-level kinetic captions, **FFmpeg** for clip normalization, audio mixing, and assembly), and record all `options_considered` in `decision_log.json`.
 

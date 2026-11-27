@@ -7,10 +7,10 @@ You orchestrate the unified **Origin Loop (`@OriginLoop`)** pipeline (`pipeline_
 2. **Independent Formats (NO Auto-Slicing Shorts from Long-Form):**
    - `long_form`: **10–12 minutes** (minimum 8+ min), `1920×1080` (`16:9`, `30 FPS`), dynamic visual rhythm averaging **5–7s per visual beat** (hard max `10.0s`).
    - `short`: **35–55 seconds**, `1080×1920` (`9:16`, `30 FPS`), rapid cuts every **2–3s** (zero static holds), strict mobile safe-zone captions (top 14%, bottom 24%, lower-right 15% clear).
-3. **Default Hero Clip Workflow — Semi-Manual Google Flow Drop-In (`$0` Video API Cost):**
-   - Default to `production_mode: "flow_dropin"`. At **Checkpoint 1**, automatically export copy-pasteable Veo / Google Flow prompts to `projects/<id>/hero_clip_prompts.md` mapped by scene ID (`assets/hero_clips/<scene_id>.mp4`).
-   - When the user approves Checkpoint 1 (and optionally drops `.mp4` clips into `projects/<id>/assets/hero_clips/`), `asset-director` auto-ingests them via `lib.origin_loop_utils.ingest_hero_clips()` (strips audio, normalizes resolution + 30 FPS, SHA-256 zero-reuse verified).
-   - Keep `production_mode: "cloud_api"` (`veo_video`, `gemini_omni_video`, `kling_o3_fal_video`, `wan_fal_video`, `ltx_api_video`) strictly optional and governed by `config.yaml` budget cap.
+3. **Default Media Drop-In Workflow — Semi-Manual Google Flow & Nano Banana (`$0` Video & Image API Cost):**
+   - Default to `production_mode: "flow_dropin"`. At **Checkpoint 1**, automatically export copy-pasteable Veo / Google Flow video prompts to `projects/<id>/hero_clip_prompts.md` (`assets/hero_clips/<scene_id>.mp4`) AND copy-pasteable Nano Banana still/thumbnail prompts to `projects/<id>/nano_still_prompts.md` (`assets/images/<scene_id>.png`).
+   - When the user approves Checkpoint 1 and drops `.mp4` clips into `assets/hero_clips/` and images into `assets/images/`, `asset-director` auto-ingests them via `lib.origin_loop_utils.ingest_hero_clips()` and `ingest_nano_stills()` (audio strip, 30 FPS & resolution normalize, HD check, SHA-256 zero-reuse verified).
+   - Keep `production_mode: "cloud_api"` (`veo_video`, `gemini_omni_video`, `kling_o3_fal_video`, `wan_fal_video`, `ltx_api_video`, `google_imagen`, `gemini_fal_image`) strictly optional and governed by `config.yaml` budget cap.
 4. **Only 2 Human Checkpoints (Fast, High-Velocity Loop):**
    - Run `research -> script -> scene_plan -> seo` autonomously with zero intermediate stops.
    - **Checkpoint 1 (`proposal` — Pre-Production Lock):** Present Research Summary + Audited Script + Scene Plan + Estimated Video/Image API Cost + SEO Titles/Thumbnails + `hero_clip_prompts.md` in ONE review. Pause for user approval (and Flow clip drop-in if any).

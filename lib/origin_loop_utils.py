@@ -349,6 +349,193 @@ def ingest_hero_clips(
     }
 
 
+def export_nano_still_prompts(
+    project_dir: Path,
+    scene_plan: dict[str, Any],
+    seo_packaging: dict[str, Any] | None = None,
+    fmt: str = "long_form",
+) -> Path:
+    """Export copy-pasteable Nano Banana image & A/B thumbnail prompts mapped by scene ID.
+
+    Writes `projects/<id>/nano_still_prompts.md` and creates `assets/images/` + `assets/thumbnails/`.
+    """
+    pdir = Path(project_dir)
+    img_dir = pdir / "assets" / "images"
+    thumb_dir = pdir / "assets" / "thumbnails"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    aspect = "9:16" if fmt in ("short", "shorts", "9:16") else "16:9"
+
+    scenes = scene_plan.get("scenes", [])
+    still_scenes = [
+        s for s in scenes
+        if str(s.get("visual_module") or s.get("module") or "").upper() == "NANO_STILL"
+    ]
+    thumbs = (seo_packaging or {}).get("thumbnails") or (seo_packaging or {}).get("ab_thumbnails") or []
+
+    lines = [
+        "# Origin Loop — Nano Banana Still & Thumbnail Prompt Sheet ($0 Image API Drop-In)",
+        "",
+        f"- **Format:** `{fmt}` (`{aspect}`)",
+        f"- **Still Drop-In Folder:** `{img_dir}`",
+        f"- **Thumbnail Drop-In Folder:** `{thumb_dir}`",
+        f"- **Total `NANO_STILL` Beats:** `{len(still_scenes)}` | **A/B Thumbnails:** `{len(thumbs)}`",
+        "",
+        "## How to Use (Semi-Manual Nano Banana Drop-In Mode)",
+        "1. Paste each prompt below into **Nano Banana / Google AI Pro / Flow**.",
+        "2. Save each generated image (`.png`, `.jpg`, or `.webp`) using the **exact filename** under `Drop-In File`.",
+        "3. When you reply to proceed, OpenMontage automatically detects every image in `assets/images/`, "
+        "checks HD resolution and SHA-256 uniqueness (Zero-Reuse Lock), normalizes aspect ratio, and animates it with Remotion spring camera motion.",
+        "",
+        "---",
+        "",
+    ]
+
+    if not still_scenes:
+        lines.append("_No `NANO_STILL` scenes were tagged in this scene plan._\n")
+    else:
+        for idx, sc in enumerate(still_scenes, start=1):
+            sid = sc.get("id") or f"scene_{idx:02d}"
+            raw_prompt = (
+                sc.get("image_prompt")
+                or sc.get("visual_prompt")
+                or sc.get("description")
+                or "Photorealistic high-detail engineering cutaway visualization."
+            ).strip()
+            if "no text" not in raw_prompt.lower():
+                full_prompt = f"[{aspect} cinematic photorealistic still] {raw_prompt} {MANDATORY_NO_TEXT_GUARD}"
+            else:
+                full_prompt = raw_prompt
+            lines.extend([
+                f"## {idx}. `{sid}` ({aspect})",
+                f"- **Drop-In File:** `assets/images/{sid}.png` *(also accepts `.jpg` / `.webp`)*",
+                f"- **Beat Purpose:** {sc.get('beat_purpose') or sc.get('narration_excerpt') or sc.get('title') or 'High-detail cutaway still'}",
+                f"- **Planned Camera Motion:** `{sc.get('camera_motion') or 'zoom_in_parallax'}`",
+                "",
+                "```text",
+                full_prompt,
+                "```",
+                "",
+            ])
+
+    if thumbs:
+        lines.extend(["---", "", "## A/B Mobile-Readable Thumbnail Backgrounds (16:9)", ""])
+        for idx, th in enumerate(thumbs, start=1):
+            label = "thumb_a_bg" if idx == 1 else f"thumb_{chr(96 + idx)}_bg"
+            raw_p = str(th.get("nano_banana_prompt") or th.get("prompt") or "").strip()
+            if raw_p and "no text" not in raw_p.lower():
+                raw_p = f"[16:9 high-CTR uncluttered focal subject] {raw_p} {MANDATORY_NO_TEXT_GUARD}"
+            lines.extend([
+                f"### Thumbnail {chr(64 + idx)} — `{th.get('headline') or th.get('concept') or label}`",
+                f"- **Drop-In File:** `assets/thumbnails/{label}.png`",
+                "",
+                "```text",
+                raw_p or f"[16:9 dramatic Origin Loop focal subject] {MANDATORY_NO_TEXT_GUARD}",
+                "```",
+                "",
+            ])
+
+    out_path = pdir / "nano_still_prompts.md"
+    out_path.write_text("\n".join(lines), encoding="utf-8")
+    return out_path
+
+
+def ingest_nano_stills(
+    project_dir: Path,
+    scene_plan: dict[str, Any],
+    fmt: str = "long_form",
+    fast_preview: bool = False,
+) -> dict[str, Any]:
+    """Auto-ingest Nano Banana stills dropped into `projects/<id>/assets/images/`.
+
+    - Detects `<scene_id>.png|.jpg|.jpeg|.webp` mapped to each `NANO_STILL` scene.
+    - Enforces minimum HD resolution (`>= 1024px` wide for 16:9, `>= 720px` wide for 9:16).
+    - Enforces SHA-256 Zero-Reuse Visual Lock across all ingested stills.
+    - Caches aspect-fitted normalized PNGs in `assets/images/normalized/`.
+    """
+    from PIL import Image, ImageOps
+
+    pdir = Path(project_dir)
+    img_dir = pdir / "assets" / "images"
+    norm_dir = img_dir / "normalized"
+    norm_dir.mkdir(parents=True, exist_ok=True)
+    profile = resolve_format_profile(fmt=fmt, fast_preview=fast_preview)
+    w, h = profile["width"], profile["height"]
+    min_w = 720 if profile["format"] == "short" else 1024
+
+    still_scenes = [
+        s for s in scene_plan.get("scenes", [])
+        if str(s.get("visual_module") or s.get("module") or "").upper() == "NANO_STILL"
+    ]
+
+    ingested: list[dict[str, Any]] = []
+    missing: list[str] = []
+    seen_hashes: dict[str, str] = {}
+    duplicates: list[str] = []
+    low_res: list[str] = []
+
+    for idx, sc in enumerate(still_scenes, start=1):
+        sid = sc.get("id") or f"scene_{idx:02d}"
+        src = next(
+            (img_dir / f"{sid}{ext}" for ext in (".png", ".jpg", ".jpeg", ".webp") if (img_dir / f"{sid}{ext}").exists()),
+            None,
+        )
+        if src is None:
+            missing.append(sid)
+            continue
+
+        src_sha = sha256_file(src)
+        if src_sha in seen_hashes:
+            duplicates.append(f"{sid} duplicates {seen_hashes[src_sha]} (SHA-256 {src_sha[:12]})")
+            continue
+        seen_hashes[src_sha] = sid
+
+        with Image.open(src) as im:
+            iw, ih = im.size
+            if iw < min_w:
+                low_res.append(f"{sid} ({src.name}) width {iw}px < {min_w}px minimum")
+            out_path = norm_dir / f"{sid}_{w}x{h}_{src_sha[:10]}.png"
+            cache_hit = out_path.exists() and out_path.stat().st_size > 1_000
+            if not cache_hit:
+                fitted = ImageOps.fit(im.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
+                fitted.save(out_path, format="PNG")
+
+        ingested.append({
+            "scene_id": sid,
+            "source_path": str(src),
+            "normalized_path": str(out_path),
+            "sha256": src_sha,
+            "source_resolution": f"{iw}x{ih}",
+            "normalized_resolution": profile["resolution"],
+            "cache_hit": cache_hit,
+        })
+
+    if duplicates:
+        raise ValueError(
+            "[ORIGIN LOOP ZERO-REUSE LOCK BLOCKED] Duplicate Nano stills detected:\n - "
+            + "\n - ".join(duplicates)
+        )
+    if low_res:
+        raise ValueError(
+            "[ORIGIN LOOP RESOLUTION LOCK BLOCKED] Low-resolution stills detected:\n - "
+            + "\n - ".join(low_res)
+        )
+
+    thumb_dir = pdir / "assets" / "thumbnails"
+    thumbs_found = sorted(
+        str(p) for p in thumb_dir.glob("thumb_*.*")
+        if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")
+    ) if thumb_dir.exists() else []
+
+    return {
+        "ingested": ingested,
+        "missing": missing,
+        "thumbnails_found": thumbs_found,
+        "total_still_scenes": len(still_scenes),
+        "profile": profile,
+    }
+
+
 def _probe_stream_duration(mp4_path: Path, stream_spec: str) -> float:
     out = subprocess.check_output(
         [

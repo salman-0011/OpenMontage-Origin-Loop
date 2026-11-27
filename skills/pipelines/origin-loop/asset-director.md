@@ -17,10 +17,14 @@ Once Checkpoint 1 is approved, acquire and prepare **all** custom assets autonom
   - Route via `video_selector` or call the approved provider directly (`veo_video` preferred -> `gemini_omni_video` / `gemini_omni_fal` -> `kling_o3_fal_video` -> `wan_fal_video` -> `ltx_api_video` / `ltx_video_local`).
   - Always check `cost_tracker` reserve before submitting paid video jobs and normalize outputs (strip audio, match 30 FPS + resolution).
 
-## 3. `NANO_STILL` & A/B Thumbnails (Nano Banana / Gemini Image)
-- Generate unique 100% text-free stills via `google_imagen` (`gemini-nano-banana-2.1` / `gemini-3-pro-image`) or `gemini_fal_image` (`fal-ai/nano-banana-pro`) — in parallel batches where rate limits allow.
-- Save to `projects/<id>/assets/images/<scene_id>.png` and A/B thumbnail bases to `projects/<id>/assets/thumbnails/thumb_a_bg.png` and `thumb_b_bg.png`.
-- Cache by prompt + aspect ratio SHA-256 so re-runs skip unchanged stills.
+## 3. `NANO_STILL` & A/B Thumbnails (Flow Drop-In Default or Cloud Nano Banana API)
+- **Mode A — `flow_dropin` (DEFAULT, `$0` Image API):**
+  - Run `lib.origin_loop_utils.ingest_nano_stills(project_dir, scene_plan, fmt=format, fast_preview=fast_preview)`.
+  - Automatically detects `<scene_id>.{png,jpg,jpeg,webp}` files dropped into `projects/<id>/assets/images/` (and `assets/thumbnails/thumb_*.*`), validates HD minimum width (`>= 1024px` for 16:9, `>= 720px` for 9:16), enforces SHA-256 Zero-Reuse Lock, and caches aspect-fitted PNGs in `assets/images/normalized/`.
+  - If any planned `NANO_STILL` file is missing and `cloud_api` is not enabled, report the exact missing scene IDs clearly (never silently substitute stock photos!).
+- **Mode B — `cloud_api` (OPTIONAL, when billing / `FAL_KEY` is active):**
+  - Generate unique 100% text-free stills via `google_imagen` (`gemini-nano-banana-2.1` / `gemini-3-pro-image`) or `gemini_fal_image` (`fal-ai/nano-banana-pro`) — in parallel batches where rate limits allow.
+  - Save to `projects/<id>/assets/images/<scene_id>.png` and A/B thumbnail bases to `projects/<id>/assets/thumbnails/thumb_a_bg.png` and `thumb_b_bg.png`, cached by prompt + aspect ratio SHA-256.
 
 ## 4. `CONCEPT_3D` & `LIVE_WHITEBOARD` Assets
 - For `CONCEPT_3D` scenes needing external `.glb`/`.gltf` models, place models in `projects/<id>/assets/models/` using `threejs_asset_catalog` (CC0 local/catalog) or optional `fal_3d` (text/image-to-GLB), or author deterministic procedural Three.js/Blender geometry directly via `threejs_world` / `blender_world`.
