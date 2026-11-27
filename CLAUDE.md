@@ -5,6 +5,7 @@
 For any **Origin Loop (`@OriginLoop`)** video production task, route directly to:
 - Master pipeline manifest: `pipeline_defs/origin-loop.yaml`
 - Brand playbook: `styles/origin-loop.yaml`
+- Permanent storytelling craft skill: `skills/pipelines/origin-loop/origin-loop-legacy-style.md`
 - Stage director skills: `skills/pipelines/origin-loop/` (`executive-producer`, `research-director`, `script-director`, `scene-director`, `seo-director`, `proposal-director`, `asset-director`, `edit-director`, `compose-director`)
 - Deterministic utilities & QC: `lib/origin_loop_utils.py`
 

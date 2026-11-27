@@ -107,6 +107,7 @@ production_modes:
 
 required_skills:
   - pipelines/origin-loop/executive-producer
+  - pipelines/origin-loop/origin-loop-legacy-style
   - pipelines/origin-loop/research-director
   - pipelines/origin-loop/script-director
   - pipelines/origin-loop/scene-director
