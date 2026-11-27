@@ -186,6 +186,14 @@ def get_cached_scene_path(project_dir: Path, scene_id: str, cache_key: str) -> P
     return cache_dir / f"{scene_id}_{cache_key}.mp4"
 
 
+def _resolve_origin_loop_scenes(scene_plan: dict[str, Any]) -> list[dict[str, Any]]:
+    """Read Origin Loop module-tagged scenes from metadata.origin_loop_scenes (schema-strict) or top-level scenes."""
+    meta_scenes = (scene_plan.get("metadata") or {}).get("origin_loop_scenes")
+    if isinstance(meta_scenes, list) and meta_scenes:
+        return meta_scenes
+    return scene_plan.get("scenes", [])
+
+
 def export_hero_clip_prompts(
     project_dir: Path,
     scene_plan: dict[str, Any],
@@ -200,7 +208,7 @@ def export_hero_clip_prompts(
     drop_dir.mkdir(parents=True, exist_ok=True)
     aspect = "9:16" if fmt in ("short", "shorts", "9:16") else "16:9"
 
-    scenes = scene_plan.get("scenes", [])
+    scenes = _resolve_origin_loop_scenes(scene_plan)
     hero_scenes = [
         s for s in scenes
         if str(s.get("visual_module") or s.get("module") or "").upper() == "AI_CINEMATIC_CLIP"
@@ -283,7 +291,7 @@ def ingest_hero_clips(
     duplicates: list[str] = []
 
     hero_scenes = [
-        s for s in scene_plan.get("scenes", [])
+        s for s in _resolve_origin_loop_scenes(scene_plan)
         if str(s.get("visual_module") or s.get("module") or "").upper() == "AI_CINEMATIC_CLIP"
     ]
 
@@ -366,7 +374,7 @@ def export_nano_still_prompts(
     thumb_dir.mkdir(parents=True, exist_ok=True)
     aspect = "9:16" if fmt in ("short", "shorts", "9:16") else "16:9"
 
-    scenes = scene_plan.get("scenes", [])
+    scenes = _resolve_origin_loop_scenes(scene_plan)
     still_scenes = [
         s for s in scenes
         if str(s.get("visual_module") or s.get("module") or "").upper() == "NANO_STILL"
@@ -464,7 +472,7 @@ def ingest_nano_stills(
     min_w = 720 if profile["format"] == "short" else 1024
 
     still_scenes = [
-        s for s in scene_plan.get("scenes", [])
+        s for s in _resolve_origin_loop_scenes(scene_plan)
         if str(s.get("visual_module") or s.get("module") or "").upper() == "NANO_STILL"
     ]
 
