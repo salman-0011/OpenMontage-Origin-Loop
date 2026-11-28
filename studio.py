@@ -23,7 +23,7 @@ import webbrowser
 from pathlib import Path
 
 from lib import studio_db
-from lib.origin_loop_utils import MANDATORY_NO_TEXT_GUARD
+from lib.origin_loop_utils import apply_prompt_guard, audit_origin_loop_episode
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -59,11 +59,8 @@ def _build_prompt_html(detail: dict) -> Path:
         if mod not in ("AI_CINEMATIC_CLIP", "NANO_STILL"):
             continue
         raw_p = (sc.get("prompt") or sc.get("description") or "").strip()
-        if raw_p and "no text" not in raw_p.lower():
-            prefix = f"[{aspect} cinematic 35mm realism]" if mod == "AI_CINEMATIC_CLIP" else f"[{aspect} cinematic photorealistic still]"
-            full_p = f"{prefix} {raw_p} {MANDATORY_NO_TEXT_GUARD}"
-        else:
-            full_p = raw_p
+        prefix = f"[{aspect} cinematic 35mm realism]" if mod == "AI_CINEMATIC_CLIP" else f"[{aspect} cinematic photorealistic still]"
+        full_p = apply_prompt_guard(f"{prefix} {raw_p}" if raw_p else "", mod)
         drop_file = (
             f"projects/{slug}/assets/hero_clips/{sc['scene_id']}.mp4"
             if mod == "AI_CINEMATIC_CLIP"
@@ -157,10 +154,9 @@ def _cmd_prompts(args: argparse.Namespace) -> int:
             else f"assets/images/{sc['scene_id']}.png"
         )
         raw_p = (sc.get("prompt") or sc.get("description") or "").strip()
-        if raw_p and "no text" not in raw_p.lower():
-            raw_p = f"[{aspect}] {raw_p} {MANDATORY_NO_TEXT_GUARD}"
+        full_p = apply_prompt_guard(f"[{aspect}] {raw_p}" if raw_p else "", mod)
         print(f"\n[{mod}] {sc['scene_id']} ({sc['drop_status'].upper()}) -> {drop_file}")
-        print(raw_p)
+        print(full_p)
     print(f"\nTip: run `.venv/bin/python studio.py prompts {ep['slug']} --html` for a 1-click Copy HTML board.")
     return 0
 
@@ -265,6 +261,22 @@ def _cmd_backup(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_qc(args: argparse.Namespace) -> int:
+    res = audit_origin_loop_episode(args.slug)
+    verdict = "PASS" if res["passed"] else "FAIL"
+    print(f"=== ORIGIN LOOP 9+ DOCUMENTARY HARD QC: {res['slug']} ({res['format']}) ===")
+    print(f"Overall: {verdict} ({res['passed_count']}/{res['total_gates']} gates passed)\n")
+    for name, g in res["gates"].items():
+        tag = "PASS" if g["passed"] else ("WARN" if g["severity"] == "warn" else "FAIL")
+        print(f"  [{tag:<4}] {name:<28} {g['detail']}")
+    if args.record and res.get("technical_qc"):
+        final_mp4 = REPO_ROOT / "projects" / args.slug / "renders" / "final.mp4"
+        rel = str(final_mp4.relative_to(REPO_ROOT)) if final_mp4.exists() else None
+        studio_db.record_qc_run(args.slug, res["technical_qc"], final_mp4_path=rel)
+        print("\nRecorded QC run in studio.db.")
+    return 0 if res["passed"] else 1
+
+
 def _cmd_prefs(args: argparse.Namespace) -> int:
     if args.assign:
         for kv in args.assign:
@@ -304,6 +316,11 @@ def main() -> int:
     p_seo = sub.add_parser("seo", help="Print copy-ready YouTube SEO packaging")
     p_seo.add_argument("slug")
     p_seo.set_defaults(func=_cmd_seo)
+
+    p_qc = sub.add_parser("qc", help="Run expanded 10-gate 9+ Documentary Hard QC on an episode")
+    p_qc.add_argument("slug")
+    p_qc.add_argument("--record", action="store_true", help="Record technical QC run into studio.db")
+    p_qc.set_defaults(func=_cmd_qc)
 
     p_sr = sub.add_parser("search", help="Search episodes, verified facts, scripts, and prompts")
     p_sr.add_argument("query")

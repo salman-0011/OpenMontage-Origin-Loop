@@ -18,10 +18,64 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-MANDATORY_NO_TEXT_GUARD = (
-    "Strictly no text, no letters, no words, no numbers, no subtitles, no UI overlays, "
-    "no watermarks, no stock-footage look, no blurry upscales."
+NANO_STILL_PROMPT_GUARD = (
+    "Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."
 )
+AI_CLIP_PROMPT_GUARD = "Clean frame without text or watermarks."
+# Backward-compatible alias
+MANDATORY_NO_TEXT_GUARD = NANO_STILL_PROMPT_GUARD
+
+# Unified Origin Loop Documentary Cinema Color Grade (FFmpeg filtergraph):
+# Deep navy/teal shadows (#070B14/#0B3B45), crisp warm gold/amber highlights (#FFD400/#FF7A00),
+# balanced documentary contrast, and subtle edge vignette.
+ORIGIN_LOOP_CINEMA_GRADE_VF = (
+    "colorbalance=rs=-0.035:gs=0.010:bs=0.045:rm=0.0:gm=0.005:bm=0.010:rh=0.040:gh=0.012:bh=-0.030,"
+    "eq=contrast=1.06:saturation=1.08:gamma=0.98,"
+    "vignette=PI/6.5"
+)
+
+
+def apply_prompt_guard(prompt: str, module: str) -> str:
+    """Automatically append module-specific no-text/watermark guard clause."""
+    raw = (prompt or "").strip()
+    mod = str(module or "").upper()
+    if mod == "AI_CINEMATIC_CLIP":
+        if "without text" in raw.lower() or "no text" in raw.lower():
+            return raw
+        return f"{raw} {AI_CLIP_PROMPT_GUARD}".strip()
+    if "strictly no text" in raw.lower() or "no watermarks" in raw.lower():
+        return raw
+    return f"{raw} {NANO_STILL_PROMPT_GUARD}".strip()
+
+
+def apply_origin_loop_grade(src_path: Path, out_path: Path, *, is_image: bool = False) -> Path:
+    """Apply the unified Origin Loop Documentary Cinema Color Grade to a video clip or still image."""
+    src, dst = Path(src_path), Path(out_path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if is_image:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(src),
+                "-vf", ORIGIN_LOOP_CINEMA_GRADE_VF,
+                "-frames:v", "1",
+                str(dst),
+            ],
+            check=True,
+        )
+    else:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(src),
+                "-vf", ORIGIN_LOOP_CINEMA_GRADE_VF,
+                "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "copy",
+                str(dst),
+            ],
+            check=True,
+        )
+    return dst
 
 _UNIT_MERGE_TOKENS = {
     "%", "percent", "percent.", "percent,", "°", "°c", "°f",
@@ -246,10 +300,7 @@ def export_hero_clip_prompts(
                 or sc.get("description")
                 or "Cinematic photorealistic engineering visualization."
             ).strip()
-            if "no text" not in raw_prompt.lower():
-                full_prompt = f"[{aspect} cinematic 35mm realism] {raw_prompt} {MANDATORY_NO_TEXT_GUARD}"
-            else:
-                full_prompt = raw_prompt
+            full_prompt = apply_prompt_guard(f"[{aspect} cinematic 35mm realism] {raw_prompt}", "AI_CINEMATIC_CLIP")
             lines.extend([
                 f"## {idx}. `{sid}` ({dur}s — {aspect})",
                 f"- **Drop-In File:** `assets/hero_clips/{sid}.mp4`",
@@ -271,12 +322,14 @@ def ingest_hero_clips(
     scene_plan: dict[str, Any],
     fmt: str = "long_form",
     fast_preview: bool = False,
+    apply_grade: bool = True,
 ) -> dict[str, Any]:
     """Auto-ingest `.mp4` clips dropped into `projects/<id>/assets/hero_clips/`.
 
     - Strips audio (`-an`), normalizes FPS (30) and exact resolution.
+    - Applies the unified Origin Loop Documentary Color Grade when `apply_grade=True`.
     - Caches normalized clips by source SHA-256 + profile so re-runs are instant.
-    - Enforces SHA-256 Zero-Reuse Visual Lock across all ingested clips.
+    - Enforces SHA-256 Zero-Reuse Visual Lock across all ingested clips + studio.db.
     """
     pdir = Path(project_dir)
     drop_dir = pdir / "assets" / "hero_clips"
@@ -322,13 +375,16 @@ def ingest_hero_clips(
             pass
         seen_hashes[src_sha] = sid
 
-        out_path = norm_dir / f"{sid}_{w}x{h}_{src_sha[:10]}.mp4"
+        grade_tag = "_graded" if apply_grade else ""
+        out_path = norm_dir / f"{sid}_{w}x{h}_{src_sha[:10]}{grade_tag}.mp4"
         cache_hit = out_path.exists() and out_path.stat().st_size > 10_000
         if not cache_hit:
             vf = (
                 f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
                 f"crop={w}:{h},fps={fps},setsar=1"
             )
+            if apply_grade:
+                vf = f"{vf},{ORIGIN_LOOP_CINEMA_GRADE_VF}"
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -351,6 +407,7 @@ def ingest_hero_clips(
             "resolution": profile["resolution"],
             "fps": fps,
             "audio_stripped": True,
+            "cinema_graded": apply_grade,
         })
 
     if duplicates:
@@ -420,10 +477,7 @@ def export_nano_still_prompts(
                 or sc.get("description")
                 or "Photorealistic high-detail engineering cutaway visualization."
             ).strip()
-            if "no text" not in raw_prompt.lower():
-                full_prompt = f"[{aspect} cinematic photorealistic still] {raw_prompt} {MANDATORY_NO_TEXT_GUARD}"
-            else:
-                full_prompt = raw_prompt
+            full_prompt = apply_prompt_guard(f"[{aspect} cinematic photorealistic still] {raw_prompt}", "NANO_STILL")
             lines.extend([
                 f"## {idx}. `{sid}` ({aspect})",
                 f"- **Drop-In File:** `assets/images/{sid}.png` *(also accepts `.jpg` / `.webp`)*",
@@ -463,13 +517,14 @@ def ingest_nano_stills(
     scene_plan: dict[str, Any],
     fmt: str = "long_form",
     fast_preview: bool = False,
+    apply_grade: bool = True,
 ) -> dict[str, Any]:
     """Auto-ingest Nano Banana stills dropped into `projects/<id>/assets/images/`.
 
     - Detects `<scene_id>.png|.jpg|.jpeg|.webp` mapped to each `NANO_STILL` scene.
     - Enforces minimum HD resolution (`>= 1024px` wide for 16:9, `>= 720px` wide for 9:16).
-    - Enforces SHA-256 Zero-Reuse Visual Lock across all ingested stills.
-    - Caches aspect-fitted normalized PNGs in `assets/images/normalized/`.
+    - Enforces SHA-256 Zero-Reuse Visual Lock across all ingested stills + studio.db.
+    - Caches aspect-fitted, Origin Loop cinema-graded PNGs in `assets/images/normalized/`.
     """
     from PIL import Image, ImageOps
 
@@ -522,11 +577,21 @@ def ingest_nano_stills(
             iw, ih = im.size
             if iw < min_w:
                 low_res.append(f"{sid} ({src.name}) width {iw}px < {min_w}px minimum")
-            out_path = norm_dir / f"{sid}_{w}x{h}_{src_sha[:10]}.png"
+            grade_tag = "_graded" if apply_grade else ""
+            out_path = norm_dir / f"{sid}_{w}x{h}_{src_sha[:10]}{grade_tag}.png"
             cache_hit = out_path.exists() and out_path.stat().st_size > 1_000
             if not cache_hit:
                 fitted = ImageOps.fit(im.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
-                fitted.save(out_path, format="PNG")
+                if apply_grade:
+                    tmp_ungraded = norm_dir / f".tmp_{sid}_{src_sha[:8]}.png"
+                    fitted.save(tmp_ungraded, format="PNG")
+                    try:
+                        apply_origin_loop_grade(tmp_ungraded, out_path, is_image=True)
+                    finally:
+                        if tmp_ungraded.exists():
+                            tmp_ungraded.unlink()
+                else:
+                    fitted.save(out_path, format="PNG")
 
         ingested.append({
             "scene_id": sid,
@@ -536,6 +601,7 @@ def ingest_nano_stills(
             "source_resolution": f"{iw}x{ih}",
             "normalized_resolution": profile["resolution"],
             "cache_hit": cache_hit,
+            "cinema_graded": apply_grade,
         })
 
     if duplicates:
@@ -647,7 +713,25 @@ def verify_origin_loop_qc(
     if max_db is not None and max_db > -0.1:
         errors.append(f"Audio clipping detected (max_volume={max_db} dB).")
 
-    # SHA-256 Zero-Reuse Visual Lock
+    # Integrated Loudness (LUFS via loudnorm analysis pass)
+    integrated_lufs = None
+    ln_proc = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-i", str(mp4),
+            "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+            "-f", "null", "-",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    ln_match = re.search(r"\{\s*\"input_i\"\s*:\s*\"([^\"]+)\"", ln_proc.stderr)
+    if ln_match:
+        try:
+            integrated_lufs = round(float(ln_match.group(1)), 2)
+        except ValueError:
+            integrated_lufs = None
+
+    # SHA-256 Zero-Reuse Visual Lock (intra-episode + global cross-episode via studio.db)
     seen: dict[str, str] = {}
     for ap in asset_paths or []:
         p = Path(ap)
@@ -674,7 +758,222 @@ def verify_origin_loop_qc(
         "fps": v_stream.get("r_frame_rate") if v_stream else None,
         "mean_volume_db": mean_db,
         "max_volume_db": max_db,
+        "integrated_lufs": integrated_lufs,
         "unique_assets_verified": len(seen),
         "caption_audit": caption_audit,
         "file_size_bytes": mp4.stat().st_size,
+    }
+
+
+def audit_origin_loop_episode(
+    slug: str,
+    project_dir: Path | None = None,
+    *,
+    db_path: Path | None = None,
+    max_av_drift_sec: float = 0.08,
+) -> dict[str, Any]:
+    """Expanded 10-Gate 9+ Documentary Quality Audit for any Origin Loop episode.
+
+    Checks:
+      1. angle_lock               - 1-line angle_statement present + zero verbatim Title/Thumb/Line-1 copy
+      2. central_question_under_30s - Central Question ('?') asked before 0:30
+      3. minute_1_visual_density  - >= 10 visuals in Min 1 (long_form) / >= 11 total (short) + 0-10s hero clips <= 4.0s
+      4. two_source_fact_audit    - Verified facts with >= 2 independent sources
+      5. kinetic_typography_cov   - >= 70% scenes with kinetic typography/captions/callouts/pins (max 2 consecutive dry)
+      6. audio_mix_lufs           - Real music + SFX (<= 6.0s cues) + integrated loudness near -14..-15 LUFS + no clipping
+      7. av_sync_lock             - A/V stream drift <= 0.08s
+      8. caption_audit            - Unbreakable number+unit tokens & crisp inter-word spacing
+      9. global_sha256_zero_reuse - 100% unique assets intra-episode AND across all episodes in studio.db
+     10. seo_test_and_compare     - >= 2 Titles (<= 65 chars) + >= 2 mobile A/B/C Thumbnail concepts
+    """
+    from lib import studio_db
+
+    repo_root = Path(__file__).resolve().parent.parent
+    pdir = Path(project_dir) if project_dir else (repo_root / "projects" / slug)
+    detail = studio_db.get_episode_detail(slug, db_path=db_path)
+    ep = detail["episode"]
+    scenes = detail["scenes"]
+    facts = detail["facts"]
+    seo = detail["seo"] or {}
+    fmt = ep.get("format", "short")
+
+    script = json.loads(ep["script_json"]) if ep.get("script_json") else {}
+    sections = script.get("sections", [])
+    edit_path = pdir / "artifacts" / "edit_decisions.json"
+    edit = json.loads(edit_path.read_text()) if edit_path.exists() else {}
+    caps_path = pdir / "assets" / "audio" / "captions_normalized.json"
+    caps = json.loads(caps_path.read_text()) if caps_path.exists() else None
+
+    gates: dict[str, dict[str, Any]] = {}
+
+    # 1. 1-Line Angle Lock + Zero Verbatim Repetition (Title / Thumb / Line 1)
+    angle = (ep.get("angle_statement") or (script.get("metadata") or {}).get("angle_statement") or "").strip()
+    first_text = sections[0].get("text", "").strip() if sections else ""
+    line1 = re.split(r"(?<=[.!?])\s+", first_text)[0].strip() if first_text else ""
+    titles_raw = json.loads(seo.get("titles_json") or "[]")
+    titles = [t.get("title") if isinstance(t, dict) else str(t) for t in titles_raw]
+    thumbs_raw = json.loads(seo.get("thumbnails_json") or "[]")
+    thumb_headlines = [
+        str(th.get("headline") or th.get("concept") or "") if isinstance(th, dict) else str(th)
+        for th in thumbs_raw
+    ]
+    norm_cmp = lambda s: re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+    verbatim_dup = False
+    if line1:
+        nl1 = norm_cmp(line1)
+        for t in titles:
+            if t and (norm_cmp(t) == nl1):
+                verbatim_dup = True
+        for th in thumb_headlines:
+            nt = norm_cmp(th)
+            if nt and any(nt == norm_cmp(t) for t in titles):
+                verbatim_dup = True
+    gates["angle_lock"] = {
+        "passed": bool(angle) and not verbatim_dup,
+        "severity": "hard" if not angle else ("warn" if verbatim_dup else "ok"),
+        "detail": f"angle={'set' if angle else 'MISSING'}; verbatim_repeat={verbatim_dup}",
+    }
+
+    # 2. Central Question ('?') before 0:30
+    under_30_text = " ".join(
+        s.get("text", "") for s in sections if float(s.get("start_seconds", 0.0)) < 30.0
+    )
+    has_q_under_30 = ("?" in under_30_text) or any(
+        w in under_30_text.lower() for w in ("why ", "how ", "what if ", "the catch?")
+    )
+    has_explicit_qmark = "?" in under_30_text
+    gates["central_question_under_30s"] = {
+        "passed": has_explicit_qmark if fmt == "long_form" else has_q_under_30,
+        "severity": "ok" if has_explicit_qmark else ("warn" if has_q_under_30 else "hard"),
+        "detail": f"explicit_question_mark_under_30s={has_explicit_qmark} (hook_curiosity={has_q_under_30})",
+    }
+
+    # 3. Minute-1 Visual Density & 0-10s Opening Hero Clip Trim (<= 4.0s)
+    min1_scenes = [s for s in scenes if (s.get("start_s") is not None and float(s["start_s"]) < 60.0)]
+    opening_heroes = [
+        s for s in scenes
+        if s.get("module") == "AI_CINEMATIC_CLIP"
+        and s.get("start_s") is not None and s.get("end_s") is not None
+        and float(s["start_s"]) < 10.0
+    ]
+    long_open_heroes = [
+        f"{s['scene_id']}({round(float(s['end_s']) - float(s['start_s']), 2)}s)"
+        for s in opening_heroes
+        if (float(s["end_s"]) - float(s["start_s"])) > 4.05
+    ]
+    if fmt == "long_form":
+        density_ok = len(min1_scenes) >= 10
+        density_note = f"{len(min1_scenes)} visuals in Min 1 (req >= 10)"
+    else:
+        density_ok = len(scenes) >= 11
+        density_note = f"{len(scenes)} total visuals in Short (req >= 11)"
+    gates["minute_1_visual_density"] = {
+        "passed": density_ok and len(long_open_heroes) == 0,
+        "severity": "ok" if (density_ok and not long_open_heroes) else "hard",
+        "detail": f"{density_note}; opening_hero_over_4s={long_open_heroes}",
+    }
+
+    # 4. 2-Source Numbers & Facts Audit
+    verified_2src = [f for f in facts if f.get("verified") and f.get("source_1") and f.get("source_2")]
+    gates["two_source_fact_audit"] = {
+        "passed": len(verified_2src) >= 1 and len(verified_2src) == len(facts),
+        "severity": "ok" if (len(verified_2src) >= 1 and len(verified_2src) == len(facts)) else "hard",
+        "detail": f"{len(verified_2src)}/{len(facts)} facts verified with 2 independent sources",
+    }
+
+    # 5. Kinetic Typography Coverage (>= 70% scenes, max 2 consecutive dry scenes)
+    subs_enabled = bool((edit.get("subtitles") or {}).get("enabled", False)) or (caps is not None and len(caps) > 0)
+    covered = 0
+    max_dry = 0
+    cur_dry = 0
+    for sc in scenes:
+        mod = str(sc.get("module") or "").upper()
+        # Procedural explanation modules & captioned scenes carry synchronized kinetic typography/annotations
+        has_typo = subs_enabled or mod in ("LIVE_WHITEBOARD", "CONCEPT_3D", "EXPLAINER_MAP")
+        if has_typo:
+            covered += 1
+            cur_dry = 0
+        else:
+            cur_dry += 1
+            max_dry = max(max_dry, cur_dry)
+    cov_pct = round((covered / max(1, len(scenes))) * 100.0, 1)
+    gates["kinetic_typography_coverage"] = {
+        "passed": cov_pct >= 70.0 and max_dry <= 2,
+        "severity": "ok" if (cov_pct >= 70.0 and max_dry <= 2) else "hard",
+        "detail": f"coverage={cov_pct}% (req >= 70%), max_consecutive_dry={max_dry} (req <= 2), subs_enabled={subs_enabled}",
+    }
+
+    # 6, 7, 8, 9. Technical Media QC (Audio Mix + LUFS, A/V Sync, Captions, Global SHA-256)
+    final_mp4 = pdir / "renders" / "final.mp4"
+    drop_check = studio_db.check_episode_drops(slug, db_path=db_path)
+    asset_paths = [pdir / it["path"] for it in drop_check["items"] if it.get("status") == "dropped" and it.get("path")]
+
+    tech_qc = None
+    if final_mp4.exists():
+        tech_qc = verify_origin_loop_qc(
+            final_mp4,
+            asset_paths=asset_paths,
+            caption_words=caps,
+            max_av_drift_sec=max_av_drift_sec,
+        )
+
+    audio_cfg = edit.get("audio") or {}
+    has_music = bool((audio_cfg.get("music") or {}).get("asset_id"))
+    sfx_list = audio_cfg.get("sfx") or []
+    has_sfx = len(sfx_list) > 0
+    lufs = tech_qc.get("integrated_lufs") if tech_qc else None
+    max_db = tech_qc.get("max_volume_db") if tech_qc else None
+    lufs_ok = (lufs is not None) and (-16.5 <= lufs <= -12.5)
+    clip_ok = (max_db is not None) and (max_db < -0.1)
+    gates["audio_mix_lufs"] = {
+        "passed": bool(tech_qc) and has_music and has_sfx and lufs_ok and clip_ok,
+        "severity": "ok" if (tech_qc and has_music and has_sfx and lufs_ok and clip_ok) else "hard",
+        "detail": f"music={has_music}, sfx_cues={len(sfx_list)}, integrated_lufs={lufs} (target -14..-15), peak={max_db}dB",
+    }
+
+    drift = tech_qc.get("av_drift_s") if tech_qc else None
+    gates["av_sync_lock"] = {
+        "passed": (drift is not None) and (drift <= max_av_drift_sec),
+        "severity": "ok" if (drift is not None and drift <= max_av_drift_sec) else "hard",
+        "detail": f"av_drift={drift}s (req <= {max_av_drift_sec}s)" if tech_qc else "renders/final.mp4 not rendered yet",
+    }
+
+    cap_audit = tech_qc.get("caption_audit") if tech_qc else (audit_origin_loop_captions(caps) if caps else None)
+    cap_ok = bool(cap_audit and cap_audit.get("passed"))
+    gates["caption_audit"] = {
+        "passed": cap_ok,
+        "severity": "ok" if cap_ok else "hard",
+        "detail": (
+            f"{cap_audit['total_words']} words, {len(cap_audit['issues'])} issues"
+            if cap_audit
+            else "normalized captions missing"
+        ),
+    }
+
+    sha_ok = drop_check["ready"] and len(drop_check["conflicts"]) == 0
+    gates["global_sha256_zero_reuse"] = {
+        "passed": sha_ok,
+        "severity": "ok" if sha_ok else "hard",
+        "detail": f"{drop_check['dropped']}/{drop_check['total_required']} unique assets; conflicts={drop_check['conflicts']}",
+    }
+
+    # 10. Test & Compare SEO Packaging (>= 2 Titles <= 65 chars + >= 2 Thumbnails)
+    valid_titles = [t for t in titles if 5 <= len(t.strip()) <= 65]
+    seo_ok = len(valid_titles) >= 2 and len(thumbs_raw) >= 2
+    gates["seo_test_and_compare"] = {
+        "passed": seo_ok,
+        "severity": "ok" if seo_ok else "hard",
+        "detail": f"{len(valid_titles)}/{len(titles)} titles <= 65 chars (req >= 2); {len(thumbs_raw)} A/B/C thumbnails (req >= 2)",
+    }
+
+    hard_failures = [name for name, g in gates.items() if not g["passed"]]
+    return {
+        "slug": slug,
+        "format": fmt,
+        "passed": len(hard_failures) == 0,
+        "passed_count": sum(1 for g in gates.values() if g["passed"]),
+        "total_gates": len(gates),
+        "failed_gates": hard_failures,
+        "gates": gates,
+        "technical_qc": tech_qc,
     }

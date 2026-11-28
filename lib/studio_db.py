@@ -28,11 +28,20 @@ DEFAULT_PREFS: dict[str, str] = {
     "channel": "Origin Loop (@OriginLoop)",
     "voice": "Charon",
     "tts_model": "gemini-3.8-flash-tts",
+    "wpm_range": "145-160",
     "default_mode": "flow_dropin",
+    "cinema_grade": "true",
     "animate_stills": "true",
     "skip_thumbnails": "true",
     "show_debug_badge": "false",
-    "target_lufs": "-14",
+    "target_lufs": "-14..-15",
+    "music_duck_db": "20-23",
+    "duck_floor": "0.60",
+    "sfx_max_seconds": "6.0",
+    "min_typography_coverage_pct": "70",
+    "max_consecutive_dry_scenes": "2",
+    "chapter_pill_max_s": "3.8",
+    "spec_stamp_max_s": "4.8",
     "max_av_drift_s": "0.08",
 }
 
@@ -48,6 +57,7 @@ CREATE TABLE IF NOT EXISTS episodes (
     format TEXT NOT NULL CHECK(format IN ('short', 'long_form')),
     status TEXT NOT NULL DEFAULT 'planned',
     production_mode TEXT NOT NULL DEFAULT 'flow_dropin',
+    angle_statement TEXT,
     duration_s REAL,
     api_cost_usd REAL NOT NULL DEFAULT 0.0,
     script_json TEXT,
@@ -158,10 +168,14 @@ def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: Path | None = None) -> Path:
-    """Create schema and seed default studio preferences idempotently."""
+    """Create schema, run idempotent column migrations, and seed default studio preferences."""
     path = Path(db_path) if db_path else DEFAULT_DB_PATH
     with connect(path) as conn:
         conn.executescript(SCHEMA_SQL)
+        # Idempotent migration for existing DBs created before angle_statement column
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(episodes)").fetchall()}
+        if "angle_statement" not in cols:
+            conn.execute("ALTER TABLE episodes ADD COLUMN angle_statement TEXT")
         now = _now_iso()
         for k, v in DEFAULT_PREFS.items():
             conn.execute(
@@ -227,6 +241,7 @@ def upsert_episode(
     *,
     status: str = "planned",
     production_mode: str = "flow_dropin",
+    angle_statement: str | None = None,
     duration_s: float | None = None,
     api_cost_usd: float = 0.0,
     script_data: dict[str, Any] | None = None,
@@ -244,6 +259,7 @@ def upsert_episode(
                 """
                 UPDATE episodes
                 SET title = ?, format = ?, status = ?, production_mode = ?,
+                    angle_statement = COALESCE(?, angle_statement),
                     duration_s = COALESCE(?, duration_s),
                     api_cost_usd = ?,
                     script_json = COALESCE(?, script_json),
@@ -251,17 +267,17 @@ def upsert_episode(
                     updated_at = ?
                 WHERE id = ?
                 """,
-                (title, norm_fmt, status, production_mode, duration_s, api_cost_usd, script_str, notes, now, existing["id"]),
+                (title, norm_fmt, status, production_mode, angle_statement, duration_s, api_cost_usd, script_str, notes, now, existing["id"]),
             )
             return int(existing["id"])
         cur = conn.execute(
             """
             INSERT INTO episodes(
-                slug, title, format, status, production_mode, duration_s,
+                slug, title, format, status, production_mode, angle_statement, duration_s,
                 api_cost_usd, script_json, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (slug, title, norm_fmt, status, production_mode, duration_s, api_cost_usd, script_str, notes, now, now),
+            (slug, title, norm_fmt, status, production_mode, angle_statement, duration_s, api_cost_usd, script_str, notes, now, now),
         )
         return int(cur.lastrowid)
 
@@ -494,11 +510,18 @@ def sync_episode_from_project(project_dir: Path, db_path: Path | None = None) ->
     )
     status = "qc_pass" if (qc_data and qc_data.get("passed")) else ("planned")
 
+    angle_stmt = (
+        (script or {}).get("metadata", {}).get("angle_statement")
+        or ((research or {}).get("angles_discovered") or [{}])[0].get("name")
+        or None
+    )
+
     ep_id = upsert_episode(
         slug=slug,
         title=title,
         fmt=fmt,
         status=status,
+        angle_statement=angle_stmt,
         duration_s=dur,
         api_cost_usd=0.0,
         script_data=script,

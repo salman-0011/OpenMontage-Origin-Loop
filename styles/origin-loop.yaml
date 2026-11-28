@@ -1,19 +1,19 @@
 identity:
   name: "Origin Loop"
   category: custom
-  mood: thrilling, curious, crisp-engineering, cinematic-clarity
+  mood: thrilling, curious, crisp-engineering, documentary-cinema
   pace: fast
-  best_for: "Origin Loop (@OriginLoop) science, engineering, technology, sci-fi concept, and hidden history visual explainers (10-12m Long-Form 16:9 and 35-55s Shorts 9:16)"
+  best_for: "Origin Loop (@OriginLoop) 9+ documentary science, engineering, technology, sci-fi concept, and hidden history visual explainers (10-12m Long-Form 16:9 and 35-55s Shorts 9:16)"
 
 visual_language:
   color_palette:
     primary: ["#0B3B45", "#38BDF8"]
-    accent: ["#FFD400", "#FF7A00"]
+    accent: ["#FFD400", "#FF7A00", "#E63946"]
     background: "#070B14"
     text: "#FFFFFF"
     muted: "#94A3B8"
-  composition: "High-contrast cinematic framing; single focal subject per beat; dark engineering blueprint grid (#070B14) or clean whiteboard (#F7F7F2) with generous breathing room and strict mobile safe-zones on 9:16"
-  texture: "Crisp progressive vector ink/blueprint strokes, matte 3D engineering renders, photorealistic Nano Banana cutaways, zero stock/archival footage, zero flat PowerPoint bullet slides"
+  composition: "Unified documentary cinema framing; single focal subject per beat; dark engineering blueprint grid (#070B14) or clean whiteboard (#F7F7F2) with strict 9:16 mobile safe-zones (x: 0.08-0.84, y: 0.15-0.74), max 2-3 active overlays, zero empty pre-rendered boxes, zero debug badges"
+  texture: "Unified Origin Loop Documentary Grade (deep navy/teal shadows #070B14/#0B3B45, crisp warm gold/amber highlights #FFD400/#FF7A00, balanced contrast, subtle edge vignette) across all AI_CINEMATIC_CLIP and NANO_STILL assets; progressive vector blueprint strokes, 3D engineering renders, zero stock/archival footage, zero flat PowerPoint slides"
 
 typography:
   headings:
@@ -40,62 +40,112 @@ typography:
 
 motion:
   transitions: [cut, zoom-in, camera-orbit, stroke-wipe, dissolve]
-  animation_style: "Crisp purposeful physics — progressive stroke drawing (stroke-dashoffset), smooth 3D camera orbits, spring callouts with fast settle and zero floaty clutter"
+  animation_style: "Crisp purposeful physics — progressive stroke drawing (stroke-dashoffset), smooth 3D camera orbits, mandatory 2.5D spring/cubic camera parallax on all NANO_STILLs, timed HUD caps (chapter_pill <= 3.8s, spec_stamp <= 4.8s), fast settle with zero clutter"
   pacing_rules:
     min_scene_hold_seconds: 2.0
     max_scene_hold_seconds: 10.0
-    text_card_hold_seconds: 2.5
-    stat_card_hold_seconds: 2.5
+    text_card_hold_seconds: 3.8
+    stat_card_hold_seconds: 4.8
     transition_duration_seconds: 0.3
-  entrance: "Progressive draw-in or snappy spring pop (0.88 -> 1.02 -> 1.0) synced to narration word timestamp"
+  entrance: "Progressive draw-in or snappy spring pop (0.88 -> 1.02 -> 1.0) synced strictly to narration word timestamp"
   exit: "Clean cut or 0.2s directional fade"
 
 audio:
-  voice_style: "Curiosity-driven, emotionally engaging, crisp storyteller cadence (Gemini TTS Charon primary; local Piper TTS fallback)"
-  music_mood: "Driving science-mystery electronic pulse and atmospheric tension beds that evolve across acts"
+  voice_style: "Gemini TTS Charon (145-160 WPM) documentary-thriller cadence: crisp emphasis on numbers and paradoxes, deliberate micro-pauses before reveals, zero dry textbook tone (local Piper TTS offline fallback)"
+  music_mood: "Scene-matched driving science-mystery electronic pulse and documentary tension beds evolving across acts; mandatory music + real SFX mix (zero dry audio)"
   music_volume: 0.14
-  sfx_style: "Precision engineering clicks, subtle whooshes, ink/chalk draw ticks, deep sub-hits on metric reveals"
-  ducking_threshold_db: -6
+  sfx_style: "Subtle real SFX via freesound_music / music_library (mechanical clicks, whooshes, blueprint pen strokes, deep risers, ambient tension; each cue <= 6.0s, zero bleed); all AI_CINEMATIC_CLIP source audio stripped"
+  ducking_threshold_db: -22
+  duck_floor: 0.60
+  target_lufs_range: [-15.0, -14.0]
+  target_wpm_range: [145, 160]
+  sfx_max_seconds: 6.0
   voice_variation_allowed: false
+  hero_moment_voice_shift: "deliberate micro-pause before key number or paradox reveal, crisp punch on emphasis word"
+  transition_voice_shift: "tight forward momentum into open question; zero slow summary wind-down"
 
 asset_generation:
-  image_prompt_prefix: "cinematic high-detail photorealistic engineering and science visualization, dramatic rim lighting, dark teal and deep navy atmospheric shadows with crisp amber/cyan specular highlights, uncluttered single focal subject, "
+  image_prompt_prefix: "cinematic high-detail photorealistic engineering and science visualization, unified Origin Loop documentary grade, deep navy-teal shadows (#070B14/#0B3B45) with warm gold-amber specular highlights (#FFD400/#FF7A00), uncluttered single focal subject, "
   image_negative_prompt: "text, letters, words, numbers, labels, watermarks, UI overlays, stock photo feel, clip art, PowerPoint slide, bullet points, cartoonish chibi, blurry, cluttered background"
-  diagram_style: "Dark Engineering Blueprint (#070B14 grid, #0B3B45 dark teal panels, #38BDF8 cyan technical strokes, #FFD400 yellow keywords, #FF7A00 orange metrics) or Clean Whiteboard (#F7F7F2 paper with #111827 ink and highlighter sweeps)"
+  diagram_style: "Dark Engineering Blueprint (#070B14 grid, #0B3B45 dark teal panels, #38BDF8 cyan vectors/diagrams, #FFD400 yellow keywords, #FF7A00 orange metrics, #E63946 rare danger/warning highlights only) or Clean Whiteboard (#F7F7F2 paper with #111827 ink)"
+  default_vignette: true
   consistency_anchors:
-    - "100% custom-generated visual identity — ZERO stock or archival footage (no NASA, Pexels, Unsplash, Wikimedia, Archive.org)"
-    - "ALL CAPS Montserrat ExtraBold / Inter Black hooks and callouts with crisp dark drop shadow"
-    - "White (#FFFFFF) body, Yellow (#FFD400) keywords, Orange (#FF7A00) metrics, Dark Teal (#0B3B45) accents"
-    - "Every visual frame carries purposeful motion (progressive stroke drawing, 3D orbit, map route trace, camera parallax, or Veo-style live clip)"
+    - "100% custom-generated visual identity — ZERO stock or archival footage"
+    - "Unified Origin Loop Documentary Color Grade across all AI_CINEMATIC_CLIP and NANO_STILL assets"
+    - "Semantic 5-color typography hierarchy: #FFFFFF body, #FFD400 active/keywords, #FF7A00 metrics/numbers, #38BDF8 technical labels/vectors, #E63946 rare critical warning/failure only"
+    - "Auto Prompt Guards: NANO_STILL appends 'Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays.'; AI_CINEMATIC_CLIP appends 'Clean frame without text or watermarks.'"
+    - "Every visual frame carries purposeful motion — all NANO_STILLs dynamically animated with 2.5D parallax"
 
 overlays:
   stat_card:
     bg: "#0B1628"
-    border: "#38BDF8"
+    border: "#FF7A00"
+    text: "#FFFFFF"
+    accent: "#FF7A00"
     radius: 12
     shadow: "0 8px 28px rgba(0, 0, 0, 0.55)"
   key_term:
     bg: "#0B3B45"
     text: "#FFD400"
+    accent: "#38BDF8"
     radius: 8
   code_block:
     bg: "#070B14"
     text: "#FFFFFF"
     highlight: "#FF7A00"
+  section_title:
+    bg: "#070B14"
+    border: "#38BDF8"
+    text: "#FFFFFF"
+    accent: "#FFD400"
+    radius: 10
+  stat_reveal:
+    bg: "#0B1628"
+    border: "#E63946"
+    text: "#FFFFFF"
+    accent: "#E63946"
+    radius: 12
+
+taste_profile:
+  design_read: "High-retention 9+ science & engineering documentary cinema: crisp navy-teal/gold cohesion, continuous kinetic typography (>=70% coverage), zero dry visual stretches, zero stock footage."
+  visual_variance: 8
+  motion_intensity: 8
+  information_density: 7
+  palette_discipline: "Deep navy/teal base (#070B14/#0B3B45), white body (#FFFFFF), electric yellow active/concepts (#FFD400), signal orange metrics (#FF7A00), blueprint cyan vectors (#38BDF8), alert crimson (#E63946) reserved strictly for rare danger/failure warnings."
+  layout_variation: "Alternate across AI_CINEMATIC_CLIP, animated NANO_STILL, LIVE_WHITEBOARD, CONCEPT_3D, and EXPLAINER_MAP; max 2 consecutive dry scenes; timed HUD caps chapter_pill <= 3.8s, spec_stamp <= 4.8s."
+  anti_patterns:
+    - "Stock or archival footage"
+    - "Static un-animated stills or bullet-point slides"
+    - "Internal debug badges (showDebugBadge must remain false)"
+    - "Pre-rendered empty whiteboard/callout boxes"
+    - "Straight-line map routes crossing dry continents"
+    - "Dry voice-only audio without ducked music + real SFX"
+    - "Slow intros, 'In conclusion', or 'Moving on to...' transitions"
+  quality_gates:
+    - "1-Line Angle Lock present before scripting; zero verbatim repetition across Title, Thumbnail, and Line 1"
+    - "Central Question (?) asked before 0:30; 0-10s hero clips trimmed to 3.0-4.0s"
+    - "Minute-1 visual density: 10-12 fresh visuals (long_form) / 11-14+ total visuals (short)"
+    - "3-Level Open Loops: chapter-end open questions, 60-90s micro-questions, 40% Re-Hook, 75% Twist Re-Hook, 4:00-6:00 3s Subscribe nudge, 30s Next-Video Bridge Outro (long_form) / seamless spoken loop (short)"
+    - ">= 70% kinetic typography coverage (max 2 consecutive dry scenes)"
+    - "Audio mastered -14 to -15 LUFS, music ducked 20-23 dB (duck_floor ~0.60), SFX <= 6.0s, A/V drift <= 0.08s"
+    - "Global cross-episode SHA-256 Zero-Reuse Lock + 2-source Numbers Fact Audit + Test & Compare SEO (2-3 Titles + 2-3 Thumbnails)"
 
 quality_rules:
   - "ZERO stock or archival footage anywhere in the video"
-  - "ZERO visual reuse — every image and video clip SHA-256 verified unique within the episode"
-  - "ZERO static PowerPoint bullet-point slides — LIVE_WHITEBOARD must animate stroke-by-stroke"
-  - "Long-Form (16:9, 10-12 min): average 5-7s per visual beat, hard max 10.0s"
-  - "Shorts (9:16, 35-55s): rapid cuts every 2-3s, zero static holds, strict mobile safe-zone (top 14%, bottom 24%, lower-right 15% clear)"
-  - "Audio/Video stream sync lock <= 0.08s drift; normalized to -14 LUFS"
+  - "Global cross-episode SHA-256 Zero-Reuse Lock across studio.db"
+  - "ZERO static PowerPoint slides, ZERO empty pre-rendered boxes, ZERO debug badges"
+  - "Unified Origin Loop Documentary Color Grade across all AI_CINEMATIC_CLIP and NANO_STILL assets"
+  - ">= 70% scenes carry kinetic typography, captions, whiteboard annotations, 3D callouts, or map pins (max 2 consecutive dry scenes)"
+  - "Timed HUD limits: chapter_pill <= 3.8s, spec_stamp <= 4.8s, max 2-3 active overlays"
+  - "Primary voice Charon (145-160 WPM) + mandatory ducked music (-20 to -23 dB, duck_floor ~0.60) + real SFX (<= 6.0s cues), mastered -14 to -15 LUFS, A/V drift <= 0.08s"
+  - "1-Line Angle Lock + Central Question (< 0:30) + Minute-1 density (10-12 visuals long_form / 11-14+ short) + Zero Quality Drift in final act"
   - "Every scientific principle, historical date, statistic, and engineering metric verified across >= 2 independent authoritative sources"
 
 chart_palette:
   - "#38BDF8"
   - "#FFD400"
   - "#FF7A00"
+  - "#E63946"
   - "#0B3B45"
   - "#FFFFFF"
   - "#94A3B8"
