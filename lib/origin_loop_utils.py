@@ -310,6 +310,16 @@ def ingest_hero_clips(
         if src_sha in seen_hashes:
             duplicates.append(f"{sid} duplicates {seen_hashes[src_sha]} (SHA-256 {src_sha[:12]})")
             continue
+        try:
+            from lib.studio_db import find_global_sha256_conflict
+            conflict = find_global_sha256_conflict(src_sha, exclude_slug=pdir.name, exclude_scene_id=sid)
+            if conflict:
+                duplicates.append(
+                    f"{sid} duplicates {conflict['slug']}/{conflict['scene_id']} across episodes (SHA-256 {src_sha[:12]})"
+                )
+                continue
+        except Exception:
+            pass
         seen_hashes[src_sha] = sid
 
         out_path = norm_dir / f"{sid}_{w}x{h}_{src_sha[:10]}.mp4"
@@ -496,6 +506,16 @@ def ingest_nano_stills(
         if src_sha in seen_hashes:
             duplicates.append(f"{sid} duplicates {seen_hashes[src_sha]} (SHA-256 {src_sha[:12]})")
             continue
+        try:
+            from lib.studio_db import find_global_sha256_conflict
+            conflict = find_global_sha256_conflict(src_sha, exclude_slug=pdir.name, exclude_scene_id=sid)
+            if conflict:
+                duplicates.append(
+                    f"{sid} duplicates {conflict['slug']}/{conflict['scene_id']} across episodes (SHA-256 {src_sha[:12]})"
+                )
+                continue
+        except Exception:
+            pass
         seen_hashes[src_sha] = sid
 
         with Image.open(src) as im:

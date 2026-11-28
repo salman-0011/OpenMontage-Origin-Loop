@@ -116,3 +116,10 @@ pytest-of-*/
 
 # GFPGAN/facexlib download face-detection weights to ./gfpgan/weights at runtime
 gfpgan/
+
+# Origin Loop SQLite Studio DB & local backups (local state — never commit binaries)
+studio.db
+studio.db-wal
+studio.db-shm
+backups/
+

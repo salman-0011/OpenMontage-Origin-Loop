@@ -1,12 +1,9 @@
 # OpenMontage — Origin Loop Edition (`@OriginLoop`)
 
-**MANDATORY: Read [`AGENT_GUIDE.md`](AGENT_GUIDE.md) and [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) before responding to ANY user message.**
+**MANDATORY: Read [`ORIGIN_LOOP_BIBLE.md`](ORIGIN_LOOP_BIBLE.md) before starting any production task.**
 
-For any **Origin Loop (`@OriginLoop`)** video production task, route directly to:
-- Master pipeline manifest: `pipeline_defs/origin-loop.yaml`
-- Brand playbook: `styles/origin-loop.yaml`
-- Permanent storytelling craft skill: `skills/pipelines/origin-loop/origin-loop-legacy-style.md`
-- Stage director skills: `skills/pipelines/origin-loop/` (`executive-producer`, `research-director`, `script-director`, `scene-director`, `seo-director`, `proposal-director`, `asset-director`, `edit-director`, `compose-director`)
-- Deterministic utilities & QC: `lib/origin_loop_utils.py`
-
-Do not act on the user's request until you have read `AGENT_GUIDE.md`. All routing and production contracts live there.
+Single-Source-of-Truth Studio Map:
+- **Rules & Craft Bible:** [`ORIGIN_LOOP_BIBLE.md`](ORIGIN_LOOP_BIBLE.md)
+- **Pipeline Manifest & Brand Tokens:** [`pipeline_defs/origin-loop.yaml`](pipeline_defs/origin-loop.yaml) · [`styles/origin-loop.yaml`](styles/origin-loop.yaml)
+- **Studio Database & CLI (`\$0` SQLite WAL):** [`lib/studio_db.py`](lib/studio_db.py) · [`studio.py`](studio.py) (stores all episodes, facts, scripts, Flow/Nano prompts, SEO, global SHA-256 asset registry, and QC runs in `studio.db` — zero loose `.md` files per episode)
+- **Deterministic Media & QC Helpers:** [`lib/origin_loop_utils.py`](lib/origin_loop_utils.py)

@@ -1,11 +1,11 @@
 name: origin-loop
-version: "1.0"
+version: "2.0"
 description: >
   Unified, fast, 100% custom-generated production pipeline for Origin Loop (@OriginLoop).
-  Handles both Long-Form (10-12 min, 16:9, 5-7s avg visual beat) and Shorts (35-55s, 9:16,
-  2-3s rapid cuts) independently — never auto-slicing Shorts from Long-Form. Zero stock or
-  archival footage. Consolidates human review into 2 fast checkpoints: Pre-Production Lock
-  (with Google Flow prompt export) and Final Delivery.
+  Single-Bible + SQLite Studio DB (studio.db + studio.py) architecture — zero loose per-episode
+  Markdown sprawl. Handles Long-Form (10-12 min, 16:9, 5-7s avg beat) and Shorts (35-55s, 9:16,
+  2-3s rapid cuts) independently. Zero stock footage. Consolidates human review into 2 fast
+  checkpoints: Pre-Production Lock and Final Delivery.
 category: custom
 stability: production
 
@@ -29,13 +29,12 @@ extensions:
 production_modes:
   - name: flow_dropin
     description: >
-      DEFAULT ($0 video & image API cost). At Checkpoint 1, exports copy-pasteable Veo / Google
-      Flow video prompts to projects/<id>/hero_clip_prompts.md AND Nano Banana still/thumbnail
-      prompts to projects/<id>/nano_still_prompts.md mapped by scene ID. Automatically ingests
-      any .mp4 clips dropped into projects/<id>/assets/hero_clips/ (stripping audio, normalizing
-      to 30 FPS and target resolution) and any images dropped into projects/<id>/assets/images/
-      (HD resolution + SHA-256 zero-reuse verified). All LIVE_WHITEBOARD, CONCEPT_3D, and
-      EXPLAINER_MAP beats render autonomously.
+      DEFAULT ($0 video & image API cost). At Checkpoint 1, stores all Veo / Google Flow video
+      prompts and Nano Banana still/thumbnail prompts directly in studio.db, viewable with 1-click
+      Copy buttons via `python studio.py prompts <slug>`. Automatically ingests .mp4 clips from
+      projects/<id>/assets/hero_clips/ and images from projects/<id>/assets/images/ with global
+      cross-episode SHA-256 zero-reuse checks. All LIVE_WHITEBOARD, CONCEPT_3D, EXPLAINER_MAP,
+      and animated NANO_STILL scenes render autonomously.
     required_tools:
       - tts_selector
       - transcriber
@@ -55,20 +54,16 @@ production_modes:
       - pixabay_music
       - music_library
     agent_skills:
-      - hyperframes
-      - remotion-best-practices
-      - threejs-world-generation
-      - gsap-timeline
+      - ORIGIN_LOOP_BIBLE.md
     best_for:
-      - "Daily/weekly Origin Loop episodes using Google AI Pro credits in Google Flow at $0 video API cost"
+      - "Daily/weekly Origin Loop episodes using Google AI Pro credits in Google Flow at $0 video/image API cost"
       - "Zero-key local testing and fast 720p preview iteration"
 
   - name: cloud_api
     description: >
       OPTIONAL autonomous cloud AI video mode. Generates AI_CINEMATIC_CLIP beats directly via
-      Google Veo (veo_video) or configured cinematic fallbacks (gemini_omni_video,
-      kling_o3_fal_video, wan_fal_video, ltx_api_video) strictly governed by config.yaml budget
-      cap and itemized cost approval at Checkpoint 1.
+      Google Veo (veo_video) or configured cinematic fallbacks strictly governed by config.yaml
+      budget cap and itemized cost approval at Checkpoint 1.
     required_tools:
       - video_selector
       - tts_selector
@@ -97,31 +92,16 @@ production_modes:
       - pixabay_music
       - music_library
     agent_skills:
-      - ai-video-gen
-      - gemini-omni
-      - hyperframes
-      - remotion-best-practices
-      - threejs-world-generation
+      - ORIGIN_LOOP_BIBLE.md
     best_for:
       - "100% hands-free batch runs when FAL_KEY or GOOGLE_API_KEY / Vertex AI is configured"
 
 required_skills:
-  - pipelines/origin-loop/executive-producer
-  - pipelines/origin-loop/origin-loop-legacy-style
-  - pipelines/origin-loop/research-director
-  - pipelines/origin-loop/script-director
-  - pipelines/origin-loop/scene-director
-  - pipelines/origin-loop/seo-director
-  - pipelines/origin-loop/proposal-director
-  - pipelines/origin-loop/asset-director
-  - pipelines/origin-loop/edit-director
-  - pipelines/origin-loop/compose-director
-  - meta/reviewer
-  - meta/checkpoint-protocol
+  - ORIGIN_LOOP_BIBLE.md
 
 orchestration:
   mode: executive-producer
-  skill: pipelines/origin-loop/executive-producer
+  skill: ORIGIN_LOOP_BIBLE.md
   budget_default_usd: 3.00
   max_revisions_per_stage: 2
   max_send_backs: 2
@@ -135,25 +115,22 @@ compatible_playbooks:
   custom_allowed: true
 
 stages:
-  # ── Pre-Production (Autonomous prep -> consolidated into Checkpoint 1) ──
-
   - name: research
-    skill: pipelines/origin-loop/research-director
+    skill: ORIGIN_LOOP_BIBLE.md#research
     produces:
       - research_brief
     tools_available: []
     checkpoint_required: false
     human_approval_default: false
     review_focus:
-      - "Capped at 6-8 targeted high-authority searches (fast focused research)"
-      - "Every scientific principle, historical date, statistic, and engineering number verified against >= 2 independent authoritative sources"
-      - "Zero hallucinated numbers; research_brief.md written with explicit citations"
+      - "Capped at 6-8 targeted high-authority searches"
+      - "Every scientific principle, historical date, statistic, and engineering metric verified across >= 2 independent authoritative sources"
+      - "Facts persisted into studio.db (facts table) + schema-valid research_brief.json"
     success_criteria:
-      - "Schema-valid research_brief.json plus human-readable research_brief.md"
-      - "Every numeric claim and date carries source_1 and independent source_2"
+      - "Schema-valid research_brief.json and verified rows in studio.db"
 
   - name: script
-    skill: pipelines/origin-loop/script-director
+    skill: ORIGIN_LOOP_BIBLE.md#script
     required_artifacts_in:
       - research_brief
     produces:
@@ -162,15 +139,14 @@ stages:
     checkpoint_required: false
     human_approval_default: false
     review_focus:
-      - "Immediate high-stakes curiosity/human hook in opening seconds (zero dry intro)"
-      - "Micro-cliffhangers every 60-90s in long_form; vivid analogies instead of textbook prose"
-      - "Natural 3-second mid-video subscribe nudge at 4:00-6:00 mark in long_form"
-      - "Target duration lock: long_form 10-12 min (min 8+ min) OR short 35-55s (built independently)"
+      - "6 Pillars of Origin Loop Legacy Storytelling applied (Paradox Hook, Everyday Analogy, 2-Source Stakes, Counter-Intuitive Twist, Visual-First Pacing, Charon TTS cadence)"
+      - "Target duration lock: long_form 10-12 min (min 8+ min, 4:00-6:00 CTA) OR short 35-55s with seamless spoken loop"
+      - "Editable via `python studio.py script <slug>`"
     success_criteria:
-      - "Schema-valid script grounded strictly in 2-source verified research_brief facts"
+      - "Schema-valid script.json stored in studio.db grounded strictly in verified facts"
 
   - name: scene_plan
-    skill: pipelines/origin-loop/scene-director
+    skill: ORIGIN_LOOP_BIBLE.md#scene-plan
     required_artifacts_in:
       - script
     optional_artifacts_in:
@@ -181,16 +157,14 @@ stages:
     checkpoint_required: false
     human_approval_default: false
     review_focus:
-      - "Every scene explicitly tagged with one visual module: AI_CINEMATIC_CLIP | LIVE_WHITEBOARD | CONCEPT_3D | EXPLAINER_MAP | NANO_STILL"
-      - "ZERO stock or archival footage sources anywhere in the plan"
-      - "ZERO static bullet-point PowerPoint slides"
-      - "Pacing lock: 5-7s avg (max 10s) for long_form; 2-3s rapid cuts for short"
-      - "Purposeful restraint — max 1 primary visual mechanism per beat, zero visual clutter"
+      - "Every scene tagged with one module: AI_CINEMATIC_CLIP | LIVE_WHITEBOARD | CONCEPT_3D | EXPLAINER_MAP | NANO_STILL"
+      - "ZERO stock/archival footage, ZERO static slides, ZERO empty pre-rendered boxes, ALL stills animated with 2.5D motion, physically accurate map routes"
+      - "Pacing lock: 5-7s avg (max 10s) for long_form; 2-3s rapid cuts (max 4s) for short with 9:16 mobile safe-zone"
     success_criteria:
-      - "Schema-valid scene_plan covering 100% of script duration with module tags and zero asset reuse"
+      - "Schema-valid scene_plan.json + scene rows persisted in studio.db"
 
   - name: seo
-    skill: pipelines/origin-loop/seo-director
+    skill: ORIGIN_LOOP_BIBLE.md#seo
     required_artifacts_in:
       - research_brief
       - script
@@ -201,18 +175,14 @@ stages:
     checkpoint_required: false
     human_approval_default: false
     review_focus:
-      - "3 high-CTR curiosity + science/engineering title options (<= 65 chars)"
-      - "Above-the-fold description (first 2 lines) anchored with core science/engineering/documentary search terms"
-      - "Complete 00:00 timestamped chapters (long_form) and #originloop hashtag"
-      - "Targeted YouTube tag cluster (350-480 chars)"
-      - "2 distinct mobile-readable A/B thumbnail concepts + Nano Banana prompts (max 3 bold words, single uncluttered focal subject)"
+      - "3 high-CTR curiosity + science/engineering titles (<= 65 chars)"
+      - "Above-the-fold description, 00:00 chapters (long_form), #originloop hashtag, 350-480 char tag cluster, 2 mobile-readable A/B thumbnail concepts"
+      - "Stored in studio.db (seo table) and retrieved cleanly via `python studio.py seo <slug>`"
     success_criteria:
-      - "projects/<id>/seo_packaging.md and artifacts/seo_packaging.json written and validated"
-
-  # ── CHECKPOINT 1: Pre-Production Lock (Single Consolidated Human Review) ──
+      - "artifacts/seo_packaging.json written and synced to studio.db"
 
   - name: proposal
-    skill: pipelines/origin-loop/proposal-director
+    skill: ORIGIN_LOOP_BIBLE.md#checkpoint-1
     required_artifacts_in:
       - research_brief
       - script
@@ -225,19 +195,13 @@ stages:
     checkpoint_required: true
     human_approval_default: true
     review_focus:
-      - "Presents Research Summary + Audited Script + Scene Plan + Estimated Video/Image API Cost + SEO Titles/Thumbnails in ONE consolidated review"
-      - "Locks production_mode (flow_dropin default at $0 video & image API cost vs optional cloud_api)"
-      - "Exports copy-pasteable Google Flow / Veo prompts to projects/<id>/hero_clip_prompts.md AND Nano Banana still/thumbnail prompts to projects/<id>/nano_still_prompts.md mapped by scene ID"
-      - "Locks composition runtime (Remotion + HyperFrames hybrid) and records options_considered in decision_log"
+      - "Consolidated Checkpoint 1 review (Research + Script + Scene Plan + Cost + SEO)"
+      - "All Flow/Nano prompts synced to studio.db for 1-click Copy via `python studio.py prompts <slug>`"
     success_criteria:
       - "Explicit human approval before asset generation/rendering begins"
-      - "projects/<id>/hero_clip_prompts.md exported when AI_CINEMATIC_CLIP beats exist"
-      - "projects/<id>/nano_still_prompts.md exported when NANO_STILL beats or A/B thumbnails exist"
-
-  # ── Autonomous Production (Runs end-to-end after Checkpoint 1 approval) ──
 
   - name: assets
-    skill: pipelines/origin-loop/asset-director
+    skill: ORIGIN_LOOP_BIBLE.md#assets
     required_artifacts_in:
       - proposal_packet
       - script
@@ -308,16 +272,13 @@ stages:
     checkpoint_required: false
     human_approval_default: false
     review_focus:
-      - "Flow drop-in clips from projects/<id>/assets/hero_clips/ auto-ingested (audio stripped, 30 FPS & exact resolution normalized)"
-      - "ZERO stock/archival footage used"
-      - "100% SHA-256 unique assets (Zero-Reuse Visual Lock)"
-      - "Word-level timestamps extracted from actual generated narration via Whisper"
-      - "Asset cache reused for unchanged scene prompts/inputs"
+      - "Live Charon TTS + Whisper word-level timestamps normalized & audited"
+      - "Flow clips & Nano stills auto-ingested with global cross-episode SHA-256 Zero-Reuse Lock in studio.db"
     success_criteria:
-      - "Schema-valid asset_manifest with zero duplicate SHA-256 hashes and verified narration + word timestamps"
+      - "Schema-valid asset_manifest.json + zero duplicate SHA-256 hashes across studio.db"
 
   - name: edit
-    skill: pipelines/origin-loop/edit-director
+    skill: ORIGIN_LOOP_BIBLE.md#edit
     required_artifacts_in:
       - asset_manifest
       - scene_plan
@@ -332,17 +293,13 @@ stages:
     checkpoint_required: false
     human_approval_default: false
     review_focus:
-      - "Timeline airtight from 0.00s to narration end; pacing matches long_form (5-7s) or short (2-3s)"
-      - "Zero visual reuse verified across all cuts"
-      - "Slideshow blocker passed (zero static holds)"
-      - "Mobile safe-zone lock enforced on 9:16 Shorts"
+      - "Frame-exact sync to spoken words, showDebugBadge=false, zero empty boxes, mobile safe-zone lock"
+      - "Caption audit passed (unbreakable merged tokens, crisp spacing)"
     success_criteria:
-      - "Schema-valid edit_decisions with per-scene cache keys and subtitle track aligned to narration"
-
-  # ── CHECKPOINT 2: Final Delivery (Autonomous Render + QC -> User Delivery) ──
+      - "Schema-valid edit_decisions.json with slideshow_risk + caption audit passed"
 
   - name: compose
-    skill: pipelines/origin-loop/compose-director
+    skill: ORIGIN_LOOP_BIBLE.md#compose
     required_artifacts_in:
       - edit_decisions
       - asset_manifest
@@ -385,15 +342,16 @@ stages:
     checkpoint_required: true
     human_approval_default: true
     review_focus:
-      - "Scene-level caching used (unchanged scenes skipped); optional --fast-preview 720p supported"
-      - "Origin Loop brand palette & typography enforced (#FFFFFF body, #FFD400 keywords, #FF7A00 metrics, #0B3B45 dark teal, Montserrat ExtraBold / Inter Black)"
-      - "Audio/Video stream sync <= 0.08s drift; normalized to -14 LUFS; zero clipping"
-      - "Zero-Reuse SHA-256 visual check + slideshow blocker + cut_check + visual frame inspection passed"
+      - "Audio/Video drift <= 0.08s (post-loudnorm apad/atrim), -14 LUFS, zero clipping"
+      - "verify_origin_loop_qc passed + 6-9 QA frames visually inspected + QC logged to studio.db"
     success_criteria:
-      - "Verified final.mp4 + subtitles.srt + seo_packaging.md + hero_clip_prompts.md + final_review (status=pass)"
+      - "Verified final.mp4 + subtitles.srt + final_review (status=pass) + studio.db QC record"
 
 metadata:
   channel: "Origin Loop (@OriginLoop)"
+  bible: "ORIGIN_LOOP_BIBLE.md"
+  studio_db: "studio.db"
+  studio_cli: "studio.py"
   formats:
     long_form:
       aspect_ratio: "16:9"
