@@ -164,8 +164,217 @@ def normalize_origin_loop_captions(raw_words: list[dict[str, Any]]) -> list[dict
     return merged
 
 
-def audit_origin_loop_captions(words: list[dict[str, Any]]) -> dict[str, Any]:
-    """Automated caption QC: flags orphaned %/currency symbols or glued words."""
+def _norm_word_key(w: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(w or "").lower())
+
+
+def align_captions_to_script(
+    whisper_words: list[dict[str, Any]],
+    script_text: str,
+    glossary: dict[str, str] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Forced-align Whisper word timestamps onto the verified ground-truth script from studio.db.
+
+    Eliminates Whisper proper-noun and engineering misspellings (e.g. 'Tom Sock' -> 'Taum Sauk',
+    'profit mountain' -> 'Proffit Mountain', 'stamoons' -> 'stones', 'granted boulders' -> 'granite boulders')
+    while preserving frame-accurate Whisper [startMs, endMs] timing.
+
+    Returns (aligned_normalized_captions, corrections_log).
+    """
+    from difflib import SequenceMatcher
+
+    # Clean script tokens (strip standalone em-dash tokens so they don't eat timestamps)
+    raw_script_tokens = [
+        tok for tok in re.split(r"\s+", (script_text or "").strip())
+        if tok and tok not in ("—", "–", "-")
+    ]
+    if not whisper_words or not raw_script_tokens:
+        return normalize_origin_loop_captions(whisper_words), []
+
+    # Prepare Whisper tokens with ms timestamps
+    w_items: list[dict[str, Any]] = []
+    for item in whisper_words:
+        txt = str(item.get("word", "")).strip()
+        if not txt or txt in ("—", "–", "-"):
+            continue
+        s_ms = int(item["startMs"]) if "startMs" in item else int(round(float(item.get("start", 0.0)) * 1000))
+        e_ms = int(item["endMs"]) if "endMs" in item else int(round(float(item.get("end", s_ms / 1000.0 + 0.2)) * 1000))
+        w_items.append({"word": txt, "startMs": s_ms, "endMs": max(s_ms + 40, e_ms)})
+
+    if not w_items:
+        return [], []
+
+    w_keys = [_norm_word_key(x["word"]) for x in w_items]
+    s_keys = [_norm_word_key(tok) for tok in raw_script_tokens]
+
+    matcher = SequenceMatcher(None, w_keys, s_keys, autojunk=False)
+    aligned: list[dict[str, Any]] = []
+    corrections: list[dict[str, Any]] = []
+
+    def _emit_span(s_slice: list[str], t0: int, t1: int) -> None:
+        if not s_slice:
+            return
+        total_chars = sum(max(1, len(_norm_word_key(tok))) for tok in s_slice)
+        dur = max(60 * len(s_slice), t1 - t0)
+        cursor = float(t0)
+        for idx_tok, tok in enumerate(s_slice):
+            weight = max(1, len(_norm_word_key(tok))) / total_chars
+            seg_dur = dur * weight
+            st = int(round(cursor))
+            en = t1 if idx_tok == len(s_slice) - 1 else max(st + 40, int(round(cursor + seg_dur)))
+            aligned.append({
+                "word": tok,
+                "startMs": st,
+                "endMs": max(st + 40, en),
+                "pageBreakAfter": tok.endswith((".", "!", "?")),
+            })
+            cursor += seg_dur
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            for wi, sj in zip(range(i1, i2), range(j1, j2)):
+                tok = raw_script_tokens[sj]
+                aligned.append({
+                    "word": tok,
+                    "startMs": w_items[wi]["startMs"],
+                    "endMs": w_items[wi]["endMs"],
+                    "pageBreakAfter": tok.endswith((".", "!", "?")),
+                })
+        elif tag == "replace":
+            t0 = w_items[i1]["startMs"]
+            t1 = w_items[i2 - 1]["endMs"]
+            w_phrase = " ".join(x["word"] for x in w_items[i1:i2])
+            s_phrase = " ".join(raw_script_tokens[j1:j2])
+            if _norm_word_key(w_phrase) != _norm_word_key(s_phrase):
+                corrections.append({
+                    "time_s": round(t0 / 1000.0, 2),
+                    "whisper": w_phrase,
+                    "corrected": s_phrase,
+                })
+            _emit_span(raw_script_tokens[j1:j2], t0, t1)
+        elif tag == "insert":
+            prev_end = aligned[-1]["endMs"] if aligned else w_items[0]["startMs"]
+            next_start = w_items[i1]["startMs"] if i1 < len(w_items) else prev_end + 250 * (j2 - j1)
+            t0 = prev_end
+            t1 = max(t0 + 120 * (j2 - j1), next_start)
+            _emit_span(raw_script_tokens[j1:j2], t0, t1)
+        elif tag == "delete":
+            # Whisper hallucinated extra filler token(s) not present in ground-truth script — drop cleanly
+            continue
+
+    # Apply explicit per-episode glossary replacements if supplied
+    if glossary:
+        for item in aligned:
+            for bad, good in glossary.items():
+                if bad.lower() in item["word"].lower():
+                    item["word"] = re.sub(re.escape(bad), good, item["word"], flags=re.I)
+
+    # Guarantee monotonic timestamps & run Origin Loop token normalization
+    for idx in range(1, len(aligned)):
+        if aligned[idx]["startMs"] < aligned[idx - 1]["startMs"]:
+            aligned[idx]["startMs"] = aligned[idx - 1]["endMs"]
+        if aligned[idx]["endMs"] <= aligned[idx]["startMs"]:
+            aligned[idx]["endMs"] = aligned[idx]["startMs"] + 60
+
+    return normalize_origin_loop_captions(aligned), corrections
+
+
+BANNED_GENERIC_3D_TEMPLATES = {
+    "generic_wireframe_prism",
+    "unlabeled_3d_prism",
+    "dam_cutaway_3d",
+    "loose_pipe_3d",
+    "bridge_pier_3d",
+}
+
+
+def audit_diagram_repetition_and_3d(
+    cuts: list[dict[str, Any]],
+    blocks: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Hard QC Gate #11: Zero Diagram Template Repetition & No Generic Unlabeled 3D Prisms.
+
+    - FAILS if the same visual template/component ID appears in > 2 consecutive scenes
+      without a distinct visual mode change or continuous state progression (`visual_state` / `state_idx`).
+    - FAILS if any banned generic unlabeled wireframe 3D prism is used.
+    """
+    seq: list[dict[str, Any]] = []
+    if blocks:
+        for b in blocks:
+            for sc in b.get("scenes", []):
+                seq.append({
+                    "id": sc.get("id", ""),
+                    "module": str(sc.get("module") or "").upper(),
+                    "template": str(sc.get("variant") or "").strip(),
+                    "state": str(sc.get("visual_state") or sc.get("state_stage") or "").strip(),
+                    "continuous_group": str(sc.get("continuous_group") or "").strip(),
+                })
+    else:
+        for c in cuts:
+            anim = str((c.get("transform") or {}).get("animation") or "").strip()
+            src = str(c.get("source") or "")
+            mod = "AI_CINEMATIC_CLIP" if src.startswith("clip_") else ("NANO_STILL" if src.startswith("still_") else "PROCEDURAL")
+            seq.append({
+                "id": c.get("id", ""),
+                "module": mod,
+                "template": anim,
+                "state": str((c.get("transform") or {}).get("visual_state") or "").strip(),
+                "continuous_group": str((c.get("transform") or {}).get("continuous_group") or "").strip(),
+            })
+
+    banned_hits: list[str] = []
+    repeat_violations: list[str] = []
+    run_template = ""
+    run_ids: list[str] = []
+    run_states: set[str] = set()
+
+    def _flush_run() -> None:
+        if len(run_ids) > 2 and run_template:
+            # Allowed ONLY if every beat in the run is part of an explicit distinct state progression
+            if len(run_states) < len(run_ids):
+                repeat_violations.append(
+                    f"template '{run_template}' repeated {len(run_ids)}x consecutively without distinct state progression ({run_ids[0]}..{run_ids[-1]})"
+                )
+
+    for item in seq:
+        tpl = item["template"]
+        mod = item["module"]
+        if tpl.lower() in BANNED_GENERIC_3D_TEMPLATES:
+            banned_hits.append(f"{item['id']}({tpl})")
+
+        # Only enforce diagram/procedural template repetition on non-clip/non-still scenes
+        if mod in ("AI_CINEMATIC_CLIP", "NANO_STILL") or tpl in ("", "nano_25d", "progressive_motion", "zoom_in_parallax", "zoom_out_parallax", "pan_right_push", "pan_left_push"):
+            _flush_run()
+            run_template = ""
+            run_ids = []
+            run_states = set()
+            continue
+
+        if tpl == run_template:
+            run_ids.append(item["id"])
+            if item["state"]:
+                run_states.add(item["state"])
+        else:
+            _flush_run()
+            run_template = tpl
+            run_ids = [item["id"]]
+            run_states = {item["state"]} if item["state"] else set()
+    _flush_run()
+
+    passed = len(banned_hits) == 0 and len(repeat_violations) == 0
+    return {
+        "passed": passed,
+        "banned_generic_3d": banned_hits,
+        "repetition_violations": repeat_violations,
+        "scenes_checked": len(seq),
+    }
+
+
+def audit_origin_loop_captions(
+    words: list[dict[str, Any]],
+    script_text: str | None = None,
+) -> dict[str, Any]:
+    """Automated caption QC: flags orphaned %/currency symbols, glued words, or unaligned Whisper misspellings."""
     issues: list[str] = []
     for idx, item in enumerate(words):
         w = str(item.get("word", "")).strip()
@@ -179,9 +388,24 @@ def audit_origin_loop_captions(words: list[dict[str, Any]]) -> dict[str, Any]:
             issues.append(f"Caption token #{idx} looks like glued words ('{w}').")
         if bare.isalpha() and len(bare) >= 18:
             issues.append(f"Caption token #{idx} is suspiciously long/glued ({len(bare)} chars: '{w}').")
+
+    script_match_pct = None
+    if script_text and words:
+        from difflib import SequenceMatcher
+        c_keys = [_norm_word_key(item.get("word", "")) for item in words if _norm_word_key(item.get("word", ""))]
+        s_keys = [_norm_word_key(tok) for tok in re.split(r"\s+", script_text.strip()) if _norm_word_key(tok)]
+        if s_keys:
+            ratio = SequenceMatcher(None, c_keys, s_keys, autojunk=False).ratio()
+            script_match_pct = round(ratio * 100.0, 1)
+            if script_match_pct < 98.0:
+                issues.append(
+                    f"Caption-to-script alignment is {script_match_pct}% (< 98.0% lock) — run align_captions_to_script() to eliminate Whisper misspellings."
+                )
+
     return {
         "passed": len(issues) == 0,
         "total_words": len(words),
+        "script_match_pct": script_match_pct,
         "issues": issues,
     }
 
@@ -294,15 +518,19 @@ def export_hero_clip_prompts(
             if dur is None and "start_seconds" in sc and "end_seconds" in sc:
                 dur = round(float(sc["end_seconds"]) - float(sc["start_seconds"]), 2)
             dur = dur or 6.0
+            t0 = sc.get("start_seconds", sc.get("start_s"))
+            t1 = sc.get("end_seconds", sc.get("end_s"))
+            span_txt = f" ({float(t0):.1f}s–{float(t1):.1f}s)" if (t0 is not None and t1 is not None) else ""
             raw_prompt = (
                 sc.get("veo_prompt")
                 or sc.get("visual_prompt")
                 or sc.get("description")
                 or "Cinematic photorealistic engineering visualization."
             ).strip()
-            full_prompt = apply_prompt_guard(f"[{aspect} cinematic 35mm realism] {raw_prompt}", "AI_CINEMATIC_CLIP")
+            full_prompt = apply_prompt_guard(f"[{aspect}, {dur:.1f}s clip, cinematic 35mm realism] {raw_prompt}", "AI_CINEMATIC_CLIP")
             lines.extend([
-                f"## {idx}. `{sid}` ({dur}s — {aspect})",
+                f"## {idx}. `{sid}` ({dur:.1f}s — {aspect})",
+                f"- **Target Clip Duration:** `{dur:.1f}s`{span_txt}",
                 f"- **Drop-In File:** `assets/hero_clips/{sid}.mp4`",
                 f"- **Beat Purpose:** {sc.get('beat_purpose') or sc.get('narration_excerpt') or sc.get('title') or 'Hero cinematic moment'}",
                 "",
@@ -471,15 +699,23 @@ def export_nano_still_prompts(
     else:
         for idx, sc in enumerate(still_scenes, start=1):
             sid = sc.get("id") or f"scene_{idx:02d}"
+            t0 = sc.get("start_seconds", sc.get("start_s"))
+            t1 = sc.get("end_seconds", sc.get("end_s"))
+            dur = sc.get("duration_seconds")
+            if dur is None and t0 is not None and t1 is not None:
+                dur = round(float(t1) - float(t0), 2)
+            dur = float(dur) if dur is not None else 6.0
+            span_txt = f" ({float(t0):.1f}s–{float(t1):.1f}s)" if (t0 is not None and t1 is not None) else ""
             raw_prompt = (
                 sc.get("image_prompt")
                 or sc.get("visual_prompt")
                 or sc.get("description")
                 or "Photorealistic high-detail engineering cutaway visualization."
             ).strip()
-            full_prompt = apply_prompt_guard(f"[{aspect} cinematic photorealistic still] {raw_prompt}", "NANO_STILL")
+            full_prompt = apply_prompt_guard(f"[{aspect}, {dur:.1f}s animated still, cinematic photorealistic still] {raw_prompt}", "NANO_STILL")
             lines.extend([
-                f"## {idx}. `{sid}` ({aspect})",
+                f"## {idx}. `{sid}` ({dur:.1f}s — {aspect})",
+                f"- **Target On-Screen Duration:** `{dur:.1f}s`{span_txt}",
                 f"- **Drop-In File:** `assets/images/{sid}.png` *(also accepts `.jpg` / `.webp`)*",
                 f"- **Beat Purpose:** {sc.get('beat_purpose') or sc.get('narration_excerpt') or sc.get('title') or 'High-detail cutaway still'}",
                 f"- **Planned Camera Motion:** `{sc.get('camera_motion') or 'zoom_in_parallax'}`",
@@ -938,13 +1174,15 @@ def audit_origin_loop_episode(
         "detail": f"av_drift={drift}s (req <= {max_av_drift_sec}s)" if tech_qc else "renders/final.mp4 not rendered yet",
     }
 
-    cap_audit = tech_qc.get("caption_audit") if tech_qc else (audit_origin_loop_captions(caps) if caps else None)
+    full_script_text = " ".join(s.get("text", "") for s in sections).strip()
+    cap_audit = audit_origin_loop_captions(caps, script_text=full_script_text) if caps else None
     cap_ok = bool(cap_audit and cap_audit.get("passed"))
+    match_note = f", script_match={cap_audit['script_match_pct']}%" if (cap_audit and cap_audit.get("script_match_pct") is not None) else ""
     gates["caption_audit"] = {
         "passed": cap_ok,
         "severity": "ok" if cap_ok else "hard",
         "detail": (
-            f"{cap_audit['total_words']} words, {len(cap_audit['issues'])} issues"
+            f"{cap_audit['total_words']} words{match_note}, {len(cap_audit['issues'])} issues"
             if cap_audit
             else "normalized captions missing"
         ),
@@ -964,6 +1202,25 @@ def audit_origin_loop_episode(
         "passed": seo_ok,
         "severity": "ok" if seo_ok else "hard",
         "detail": f"{len(valid_titles)}/{len(titles)} titles <= 65 chars (req >= 2); {len(thumbs_raw)} A/B/C thumbnails (req >= 2)",
+    }
+
+    # 11. Zero Diagram Template Repetition & No Generic Unlabeled 3D Prisms
+    blocks_path = pdir / "artifacts" / "remotion_blocks.json"
+    blocks_data = json.loads(blocks_path.read_text()).get("blocks") if blocks_path.exists() else None
+    rep_audit = audit_diagram_repetition_and_3d(edit.get("cuts", []), blocks=blocks_data)
+    rep_issues = []
+    if rep_audit["banned_generic_3d"]:
+        rep_issues.append(f"banned_generic_3d={rep_audit['banned_generic_3d'][:4]}")
+    if rep_audit["repetition_violations"]:
+        rep_issues.append(f"repeats={rep_audit['repetition_violations'][:3]}")
+    gates["diagram_repetition_and_3d_lock"] = {
+        "passed": rep_audit["passed"],
+        "severity": "ok" if rep_audit["passed"] else "hard",
+        "detail": (
+            f"{rep_audit['scenes_checked']} scenes checked; 0 template repeats > 2x; 0 generic 3D prisms"
+            if rep_audit["passed"]
+            else "; ".join(rep_issues)
+        ),
     }
 
     hard_failures = [name for name, g in gates.items() if not g["passed"]]

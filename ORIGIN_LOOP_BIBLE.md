@@ -30,11 +30,13 @@ All dynamic episode state (angle lock, scripts, verified facts, Flow/Nano prompt
   - `#FF7A00` (**Signal Orange**) — numbers, dimensions, and engineering metrics
   - `#38BDF8` (**Blueprint Cyan**) — technical labels, vectors, and diagrams
   - `#E63946` (**Alert Crimson**) — rare danger, structural failure, or critical warning highlights only
-  - Always normalize captions via `normalize_origin_loop_captions()` (generous inter-word spacing `columnGap >= 20px`, unbreakable merged number+unit tokens like `99%`, `12–15%`, `200,000-TON`, `12 KNOTS`).
+  - Always align Whisper word timestamps against the verified ground-truth `studio.db` script via `align_captions_to_script()` (plus per-episode proper-noun glossary) and normalize via `normalize_origin_loop_captions()` (generous inter-word spacing `columnGap >= 20px`, unbreakable merged number+unit tokens like `99%`, `12–15%`, `200,000-TON`, `12 KNOTS`). **NEVER burn raw Whisper spelling guesses.**
 - **Continuous Kinetic Typography & HUD Cleanliness Lock:**
   - At least **`70%` of scenes** MUST carry synchronized kinetic typography, captions, whiteboard annotations, 3D callouts, or map pins — **NEVER more than 2 consecutive dry scenes** without on-screen text/callouts.
   - Keep timed HUD elements tight: **`chapter_pill <= 3.8s`**, **`spec_stamp <= 4.8s`**, max **2–3 active overlays** at once.
-  - **ZERO internal debug badges (`showDebugBadge = false`)** and **ZERO empty pre-rendered boxes** (every card/callout mounts strictly on its narration beat).
+  - **ZERO internal debug badges (`showDebugBadge = false`)**, **ZERO empty pre-rendered boxes** (every card/callout mounts strictly on its narration beat), and **ZERO random diagonal lines or strokes crossing behind/through text**.
+- **Narration-to-Visual Beat Lock:**
+  - Every visual cut MUST be anchored strictly to the **exact spoken word timestamp** from `captions_normalized.json` (never proportional guesses that show a concept 10 seconds early or leave a previous diagram lingering during a new concept).
 
 ---
 
@@ -69,17 +71,21 @@ Every script MUST satisfy all Origin Loop retention locks:
 Tag every scene with **one** module (`Purposeful Restraint` — max 1 primary visual mechanism per beat):
 
 1. **`AI_CINEMATIC_CLIP`** — *Google Flow / Veo Photorealistic Motion (`flow_dropin` default at `\$0` API cost)*
-   - **Auto Prompt Guard:** Automatically append *"Clean frame without text or watermarks."*
+   - **Auto Prompt Guard & Duration Lock:** Always include target clip duration (e.g. `3.5s`, `6.0s`) with every prompt (CLI, HTML board, and Markdown sheets) and automatically append *"Clean frame without text or watermarks."*
    - Drop `.mp4` files into `projects/<slug>/assets/hero_clips/<scene_id>.mp4` (audio auto-stripped, cinema-graded, normalized to `30 FPS`).
 2. **`NANO_STILL`** — *Nano Banana Cutaways + Mandatory 2.5D Camera Motion*
-   - **Auto Prompt Guard:** Automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
+   - **Auto Prompt Guard & Duration Lock:** Always include target on-screen duration with every prompt and automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
    - Drop images into `projects/<slug>/assets/images/<scene_id>.png`. **NEVER flat static holds** — animate every still smoothly (`zoom_out_parallax`, `pan_right_push`, `zoom_in_parallax`) with Origin Loop cinema grade.
-3. **`LIVE_WHITEBOARD`** — *Progressive Stroke Blueprint / Whiteboard (Remotion SVG, HyperFrames GSAP, or Manim)*
-   - Stroke-by-stroke animation (`stroke-dashoffset`), zero static slides, zero pre-rendered empty boxes.
-4. **`CONCEPT_3D`** — *3D Engineering Orbit & Flow Stage (Three.js + Remotion or Blender)*
-   - Smooth 3D orbits, cross-sections, `.glb` or procedural geometry, animated particles, max 2–3 progressive callouts.
+3. **`LIVE_WHITEBOARD`** — *Continuous Progressive Blueprint & Modern Documentary Explainers (Remotion SVG / `ModernExplainers.tsx`)*
+   - **Zero Diagram Template Repetition Lock (Hard QC Gate #11):** **NEVER** repeat the exact same SVG/diagram template across `> 2` consecutive scenes without a distinct visual mode change or continuous state progression (`Continuous Progressive Canvas Rule`). If an engineering explanation spans `20–45s`, render it as **ONE continuous evolving canvas** (zooming in, highlighting a failure zone, adding new forces/labels) or alternate with our 3 reusable modern explainer modules — **NEVER wipe to blank and redraw from frame 0 every 6 seconds**.
+   - **3 Reusable Modern Documentary Explainer Modules (`remotion-composer/src/origin-loop/ModernExplainers.tsx`):**
+     - `ModernStepBreakdown` — clean numbered pill/circle progressive nodes (`01 → 02 → 03`) revealing one beat at a time synced to narration + subtle UI tick/click SFX.
+     - `AnnotatedCalloutBoard` — clean split-screen or spotlight cutaway with crisp labeled pointers, animated checkmarks/warning badges, and zoom focus rings (zero lines crossing text).
+     - `StatImpactCard` — clean kinetic number counter + 1-line context + subtle progress bar (strictly NO random diagonal/stock-chart lines cutting behind or through text).
+4. **`CONCEPT_3D`** — *Domain-Accurate Labeled 3D Engineering Stage (Three.js / Blender / Labeled 3D Cross-Section)*
+   - **Ban Generic Unlabeled Wireframe 3D Prisms (Hard Rule):** Permanently retired. Never reuse a generic rotating wireframe box/triangle + floating dots across unrelated concepts. `CONCEPT_3D` may ONLY be used for a **clearly labeled, domain-accurate 3D model/scene** (e.g., labeled rotating Pelton wheel, real `.glb`/Blender model, or labeled topographic reservoir). Otherwise use an **Annotated Engineering Cutaway** (`NANO_STILL` + live animated SVG callout arrows, pressure vectors, and glowing zoom rings) or one of the 3 Modern Documentary Explainer Modules above.
 5. **`EXPLAINER_MAP`** — *`d3-geo` + `world-atlas` Physically Accurate Trajectories*
-   - Dense ocean/maritime waypoints along real straits and canals — **NEVER straight lines cutting across dry land**.
+   - Dense ocean/maritime waypoints along real straits and canals — **NEVER straight lines cutting across dry land**; pin labels must never collide with trajectory lines.
 
 ---
 
@@ -88,8 +94,8 @@ Tag every scene with **one** module (`Purposeful Restraint` — max 1 primary vi
 - **Checkpoint 1 (Pre-Production Lock):** Lock `angle_statement` + Research (`<= 8` searches, 2-source verified) + Script + Scene Plan + Test & Compare SEO (`2–3` Titles `<= 65` chars + `2–3` mobile A/B/C Thumbnail prompts + description + `00:00` chapters + `350–480` char tags + `#originloop`). Sync to `studio.db`; user copies prompts via `python studio.py prompts <slug> --html`, drops media, and approves.
 - **Autonomous Production (`#assets` → `#edit` → `#compose`):**
   - Generate live `Charon` TTS (`145–160 WPM`), extract Whisper word timestamps (`input_path`), normalize & audit captions, auto-ingest & cinema-grade Flow clips + Nano stills with **global cross-episode SHA-256 Zero-Reuse Lock**, render Remotion procedural/animated-still blocks with `--browser-executable=/opt/google/chrome/google-chrome --concurrency=3` (never heavy `OffthreadVideo` blur chains), composite lossless RGBA kinetic captions, master `-14` to `-15 LUFS` audio with post-`loudnorm` `apad/atrim` (`0.000s` drift).
-- **Checkpoint 2 (Expanded Hard QC & Delivery):**
-  - Run **`python studio.py qc <slug>`** (`verify_origin_loop_qc` + 10-gate editorial/technical audit) AND visually inspect **6–9 sampled QA frames** via `read_file`. Log QC to `studio.db`, write `final_review.json` (`status: "pass"`), `render_report.json`, and `checkpoint_compose.json` (`status: "awaiting_human"`), then deliver `final.mp4`, `subtitles.srt`, and `studio.py seo <slug>`.
+- **Checkpoint 2 (Expanded 11-Gate Hard QC & Delivery):**
+  - Run **`python studio.py qc <slug>`** (`verify_origin_loop_qc` + **11-gate** editorial/technical audit including Gate #11 Zero Diagram Repetition & No Generic Wireframe Prisms + Script-Aligned Caption Audit) AND visually inspect **6–9 sampled QA frames** via `read_file`. Log QC to `studio.db`, write `final_review.json` (`status: "pass"`), `render_report.json`, and `checkpoint_compose.json` (`status: "awaiting_human"`), then deliver `final.mp4`, `subtitles.srt`, and `studio.py seo <slug>`.
 
 ---
 

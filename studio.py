@@ -48,6 +48,17 @@ def _cmd_list(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _scene_duration_info(sc: dict) -> tuple[float | None, str, str]:
+    t0, t1 = sc.get("start_s"), sc.get("end_s")
+    if t0 is not None and t1 is not None:
+        dur = round(float(t1) - float(t0), 1)
+        m0, s0 = divmod(float(t0), 60)
+        m1, s1 = divmod(float(t1), 60)
+        span = f"{int(m0)}:{s0:04.1f}–{int(m1)}:{s1:04.1f}"
+        return dur, f"{dur:.1f}s", span
+    return None, "n/a", ""
+
+
 def _build_prompt_html(detail: dict) -> Path:
     ep = detail["episode"]
     slug = ep["slug"]
@@ -58,8 +69,12 @@ def _build_prompt_html(detail: dict) -> Path:
         mod = sc["module"]
         if mod not in ("AI_CINEMATIC_CLIP", "NANO_STILL"):
             continue
+        dur, dur_lbl, span = _scene_duration_info(sc)
         raw_p = (sc.get("prompt") or sc.get("description") or "").strip()
-        prefix = f"[{aspect} cinematic 35mm realism]" if mod == "AI_CINEMATIC_CLIP" else f"[{aspect} cinematic photorealistic still]"
+        if mod == "AI_CINEMATIC_CLIP":
+            prefix = f"[{aspect}, {dur_lbl} clip, cinematic 35mm realism]" if dur is not None else f"[{aspect} cinematic 35mm realism]"
+        else:
+            prefix = f"[{aspect}, {dur_lbl} animated still, cinematic photorealistic still]" if dur is not None else f"[{aspect} cinematic photorealistic still]"
         full_p = apply_prompt_guard(f"{prefix} {raw_p}" if raw_p else "", mod)
         drop_file = (
             f"projects/{slug}/assets/hero_clips/{sc['scene_id']}.mp4"
@@ -69,14 +84,15 @@ def _build_prompt_html(detail: dict) -> Path:
         badge_cls = "done" if sc["drop_status"] == "dropped" else "pending"
         badge_txt = "DROPPED ✓" if sc["drop_status"] == "dropped" else "PENDING"
         tool_tag = "GOOGLE FLOW (VEO)" if mod == "AI_CINEMATIC_CLIP" else "NANO BANANA STILL"
+        dur_meta = f"Duration: <code>{html.escape(dur_lbl)}</code> ({html.escape(span)}) · " if dur is not None else ""
         cards_html.append(
             f"""
             <div class="card">
               <div class="card-top">
-                <span class="tag {mod.lower()}">{tool_tag} · {html.escape(sc['scene_id'])}</span>
+                <span class="tag {mod.lower()}">{tool_tag} · {html.escape(sc['scene_id'])} · {html.escape(dur_lbl)}</span>
                 <span class="status {badge_cls}">{badge_txt}</span>
               </div>
-              <div class="meta">Save as: <code>{html.escape(drop_file)}</code></div>
+              <div class="meta">{dur_meta}Save as: <code>{html.escape(drop_file)}</code></div>
               <div class="purpose">{html.escape(sc.get('beat_purpose') or sc.get('description') or '')}</div>
               <pre id="p_{html.escape(sc['scene_id'])}">{html.escape(full_p)}</pre>
               <button onclick="copyPrompt('p_{html.escape(sc['scene_id'])}', this)">Copy Prompt</button>
@@ -148,14 +164,17 @@ def _cmd_prompts(args: argparse.Namespace) -> int:
         mod = sc["module"]
         if mod not in ("AI_CINEMATIC_CLIP", "NANO_STILL"):
             continue
+        dur, dur_lbl, span = _scene_duration_info(sc)
         drop_file = (
             f"assets/hero_clips/{sc['scene_id']}.mp4"
             if mod == "AI_CINEMATIC_CLIP"
             else f"assets/images/{sc['scene_id']}.png"
         )
         raw_p = (sc.get("prompt") or sc.get("description") or "").strip()
-        full_p = apply_prompt_guard(f"[{aspect}] {raw_p}" if raw_p else "", mod)
-        print(f"\n[{mod}] {sc['scene_id']} ({sc['drop_status'].upper()}) -> {drop_file}")
+        prefix = f"[{aspect}, {dur_lbl}]" if dur is not None else f"[{aspect}]"
+        full_p = apply_prompt_guard(f"{prefix} {raw_p}" if raw_p else "", mod)
+        span_note = f" | {dur_lbl} ({span})" if dur is not None else ""
+        print(f"\n[{mod}] {sc['scene_id']}{span_note} ({sc['drop_status'].upper()}) -> {drop_file}")
         print(full_p)
     print(f"\nTip: run `.venv/bin/python studio.py prompts {ep['slug']} --html` for a 1-click Copy HTML board.")
     return 0
@@ -264,7 +283,7 @@ def _cmd_backup(_args: argparse.Namespace) -> int:
 def _cmd_qc(args: argparse.Namespace) -> int:
     res = audit_origin_loop_episode(args.slug)
     verdict = "PASS" if res["passed"] else "FAIL"
-    print(f"=== ORIGIN LOOP 9+ DOCUMENTARY HARD QC: {res['slug']} ({res['format']}) ===")
+    print(f"=== ORIGIN LOOP 9+ DOCUMENTARY HARD QC (11 GATES): {res['slug']} ({res['format']}) ===")
     print(f"Overall: {verdict} ({res['passed_count']}/{res['total_gates']} gates passed)\n")
     for name, g in res["gates"].items():
         tag = "PASS" if g["passed"] else ("WARN" if g["severity"] == "warn" else "FAIL")
@@ -317,7 +336,7 @@ def main() -> int:
     p_seo.add_argument("slug")
     p_seo.set_defaults(func=_cmd_seo)
 
-    p_qc = sub.add_parser("qc", help="Run expanded 10-gate 9+ Documentary Hard QC on an episode")
+    p_qc = sub.add_parser("qc", help="Run expanded 11-gate 9+ Documentary Hard QC on an episode")
     p_qc.add_argument("slug")
     p_qc.add_argument("--record", action="store_true", help="Record technical QC run into studio.db")
     p_qc.set_defaults(func=_cmd_qc)
