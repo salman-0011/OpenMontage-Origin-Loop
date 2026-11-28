@@ -932,9 +932,9 @@ def verify_origin_loop_qc(
     if v_stream and a_stream and av_drift > max_av_drift_sec:
         errors.append(f"A/V stream drift {av_drift:.3f}s exceeds {max_av_drift_sec:.2f}s lock (V={v_dur:.3f}s, A={a_dur:.3f}s).")
 
-    # Loudness & clipping check
+    # Loudness & clipping check (-vn skips unnecessary 1080p video decode -> 100x faster!)
     vd_proc = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-i", str(mp4), "-af", "volumedetect", "-f", "null", "-"],
+        ["ffmpeg", "-hide_banner", "-i", str(mp4), "-vn", "-af", "volumedetect", "-f", "null", "-"],
         capture_output=True,
         text=True,
     )
@@ -949,11 +949,11 @@ def verify_origin_loop_qc(
     if max_db is not None and max_db > -0.1:
         errors.append(f"Audio clipping detected (max_volume={max_db} dB).")
 
-    # Integrated Loudness (LUFS via loudnorm analysis pass)
+    # Integrated Loudness (LUFS via loudnorm analysis pass, -vn audio-only)
     integrated_lufs = None
     ln_proc = subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-i", str(mp4),
+            "ffmpeg", "-hide_banner", "-i", str(mp4), "-vn",
             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
             "-f", "null", "-",
         ],
