@@ -342,10 +342,11 @@ stages:
     checkpoint_required: true
     human_approval_default: true
     review_focus:
+      - "Act-by-Act Long-Form build & QA (3-4 min per Act: Act 1 -> Act 2 -> Act 3 -> Act 4) with bespoke colored engineering visuals and exact word_triggers sync"
       - "Audio/Video drift <= 0.08s (post-loudnorm apad/atrim), -14 LUFS, zero clipping"
-      - "verify_origin_loop_qc passed + 6-9 QA frames visually inspected + QC logged to studio.db"
+      - "12-Gate Hard QC (including Gate #11 Diagram/3D Lock & Gate #12 Anti-Template-Spam Cap: StatImpactCard <= 3, ModernStepBreakdown <= 2) + Act 1-4 QA frames visually inspected + QC logged to studio.db"
     success_criteria:
-      - "Verified final.mp4 + subtitles.srt + final_review (status=pass) + studio.db QC record"
+      - "Verified final.mp4 + subtitles.srt + 12/12 Hard QC PASS + final_review (status=pass) + studio.db QC record"
 
 metadata:
   channel: "Origin Loop (@OriginLoop)"
@@ -363,6 +364,10 @@ metadata:
       avg_beat_seconds: [5, 7]
       max_beat_seconds: 10.0
       subscribe_cta_window_seconds: [240, 360]
+      act_by_act_workflow: true
+      act_duration_minutes: [3, 4]
+      max_stat_impact_cards: 3
+      max_modern_step_breakdowns: 2
     short:
       aspect_ratio: "9:16"
       resolution: "1080x1920"
@@ -371,6 +376,8 @@ metadata:
       target_duration_seconds: [35, 55]
       avg_beat_seconds: [2, 3]
       max_beat_seconds: 4.0
+      max_stat_impact_cards: 1
+      max_modern_step_breakdowns: 1
       mobile_safe_zone:
         top_clear_pct: 14
         bottom_clear_pct: 24

@@ -35,8 +35,8 @@ All dynamic episode state (angle lock, scripts, verified facts, Flow/Nano prompt
   - At least **`70%` of scenes** MUST carry synchronized kinetic typography, captions, whiteboard annotations, 3D callouts, or map pins — **NEVER more than 2 consecutive dry scenes** without on-screen text/callouts.
   - Keep timed HUD elements tight: **`chapter_pill <= 3.8s`**, **`spec_stamp <= 4.8s`**, max **2–3 active overlays** at once.
   - **ZERO internal debug badges (`showDebugBadge = false`)**, **ZERO empty pre-rendered boxes** (every card/callout mounts strictly on its narration beat), and **ZERO random diagonal lines or strokes crossing behind/through text**.
-- **Narration-to-Visual Beat Lock:**
-  - Every visual cut MUST be anchored strictly to the **exact spoken word timestamp** from `captions_normalized.json` (never proportional guesses that show a concept 10 seconds early or leave a previous diagram lingering during a new concept).
+- **Exact Word-Timestamp Keyframe Sync (`word_triggers`):**
+  - Every visual cut AND every internal animation beat (each step reveal, vector arrow growth, water level rise, crack propagation, gauge sweep, and callout highlight) MUST be anchored strictly to the **exact spoken word timestamp** from ground-truth aligned `captions_normalized.json` / `word_timestamps.json` via `resolve_word_triggers()`. **BAN arbitrary fixed frame delays** (`frame 15, 45, 75`) for narration-driven beats.
 
 ---
 
@@ -76,14 +76,17 @@ Tag every scene with **one** module (`Purposeful Restraint` — max 1 primary vi
 2. **`NANO_STILL`** — *Nano Banana Cutaways + Mandatory 2.5D Camera Motion*
    - **Auto Prompt Guard & Duration Lock:** Always include target on-screen duration with every prompt and automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
    - Drop images into `projects/<slug>/assets/images/<scene_id>.png`. **NEVER flat static holds** — animate every still smoothly (`zoom_out_parallax`, `pan_right_push`, `zoom_in_parallax`) with Origin Loop cinema grade.
-3. **`LIVE_WHITEBOARD`** — *Continuous Progressive Blueprint & Modern Documentary Explainers (Remotion SVG / `ModernExplainers.tsx`)*
-   - **Zero Diagram Template Repetition Lock (Hard QC Gate #11):** **NEVER** repeat the exact same SVG/diagram template across `> 2` consecutive scenes without a distinct visual mode change or continuous state progression (`Continuous Progressive Canvas Rule`). If an engineering explanation spans `20–45s`, render it as **ONE continuous evolving canvas** (zooming in, highlighting a failure zone, adding new forces/labels) or alternate with our 3 reusable modern explainer modules — **NEVER wipe to blank and redraw from frame 0 every 6 seconds**.
-   - **3 Reusable Modern Documentary Explainer Modules (`remotion-composer/src/origin-loop/ModernExplainers.tsx`):**
-     - `ModernStepBreakdown` — clean numbered pill/circle progressive nodes (`01 → 02 → 03`) revealing one beat at a time synced to narration + subtle UI tick/click SFX.
-     - `AnnotatedCalloutBoard` — clean split-screen or spotlight cutaway with crisp labeled pointers, animated checkmarks/warning badges, and zoom focus rings (zero lines crossing text).
-     - `StatImpactCard` — clean kinetic number counter + 1-line context + subtle progress bar (strictly NO random diagonal/stock-chart lines cutting behind or through text).
-4. **`CONCEPT_3D`** — *Domain-Accurate Labeled 3D Engineering Stage (Three.js / Blender / Labeled 3D Cross-Section)*
-   - **Ban Generic Unlabeled Wireframe 3D Prisms (Hard Rule):** Permanently retired. Never reuse a generic rotating wireframe box/triangle + floating dots across unrelated concepts. `CONCEPT_3D` may ONLY be used for a **clearly labeled, domain-accurate 3D model/scene** (e.g., labeled rotating Pelton wheel, real `.glb`/Blender model, or labeled topographic reservoir). Otherwise use an **Annotated Engineering Cutaway** (`NANO_STILL` + live animated SVG callout arrows, pressure vectors, and glowing zoom rings) or one of the 3 Modern Documentary Explainer Modules above.
+3. **`LIVE_WHITEBOARD`** — *Bespoke Colored Engineering Explainers, Manim/PyCairo Physics & Compact Modern Cards*
+   - **Real Colored & Labeled Engineering Explainers Mandate:** NEVER fall back to flat text boxes when the narrator describes a physical mechanism, force, fluid flow, structural failure, or engineering comparison. Use our actual visual engines:
+     - **Manim / PyCairo Antialiased Physics Animations (`tools/graphics/math_animate.py` / PyCairo vector engine):** Smooth, richly colored physics/math/vector animations (forces, hydrostatic pressure gradients, fluid flow particles, live gauges, layered cross-sections) rendered at crisp 1080p with clear labels and exact `word_triggers`.
+     - **Bespoke Colored Physical Diagrams (HyperFrames/GSAP, PyCairo, or Remotion SVG):** Purpose-built, multi-layered, colored physical illustrations (water gradients, granite boulders, terracotta clay platelets, concrete faces, steel pipes, animated arrows, fracture cracks) custom-drawn for that exact concept — **never recycled**.
+   - **Zero Diagram Template Repetition Lock (Hard QC Gate #11):** **NEVER** repeat the exact same SVG/diagram template across `> 2` consecutive scenes without a distinct visual mode change or continuous state progression (`Continuous Progressive Canvas Rule`).
+   - **Hard QC Gate #12 — Anti-Template-Spam Cap (Code-Enforced):**
+     - `StatImpactCard`: **MAX 3 per Long-Form** (**MAX 1 per Short**). Text cards are ONLY for rare emotional or historical punctuation — NEVER for physical mechanisms. Zero fake loading bars (use varied `kinetic_counter`, `split_comparison`, or `timeline_marker` layouts).
+     - `ModernStepBreakdown`: **MAX 2 per Long-Form** (**MAX 1 per Short**). Cards MUST be **compact and content-hugging** (auto-height around content — NEVER 75% empty dark rectangles!), paired with custom vector engineering icons, bold typography, and smooth animated connectors synced to `word_triggers` + UI tick SFX.
+     - `AnnotatedCalloutBoard`: 60/40 split spotlight cutaway with crisp labeled pointers, animated badges, and zoom focus rings (zero lines crossing text).
+4. **`CONCEPT_3D`** — *Colored, Lit & Labeled 3D Engineering Stage (`threejs_world` / `blender_world` / Shaded 3D Cutaways)*
+   - **Ban Generic Unlabeled Wireframe 3D Prisms (Hard Rule):** Permanently retired. `CONCEPT_3D` may ONLY show a **shaded, colored, lit, clearly labeled, domain-accurate 3D model or cutaway** (real `.glb`/Blender render, colored Three.js world, shaded 3D Pelton wheel, or lit topographic reservoir). Otherwise use an **Annotated Engineering Cutaway** (`NANO_STILL` + live callouts) or a bespoke colored physical engineering diagram.
 5. **`EXPLAINER_MAP`** — *`d3-geo` + `world-atlas` Physically Accurate Trajectories*
    - Dense ocean/maritime waypoints along real straits and canals — **NEVER straight lines cutting across dry land**; pin labels must never collide with trajectory lines.
 
@@ -94,8 +97,10 @@ Tag every scene with **one** module (`Purposeful Restraint` — max 1 primary vi
 - **Checkpoint 1 (Pre-Production Lock):** Lock `angle_statement` + Research (`<= 8` searches, 2-source verified) + Script + Scene Plan + Test & Compare SEO (`2–3` Titles `<= 65` chars + `2–3` mobile A/B/C Thumbnail prompts + description + `00:00` chapters + `350–480` char tags + `#originloop`). Sync to `studio.db`; user copies prompts via `python studio.py prompts <slug> --html`, drops media, and approves.
 - **Autonomous Production (`#assets` → `#edit` → `#compose`):**
   - Generate live `Charon` TTS (`145–160 WPM`), extract Whisper word timestamps (`input_path`), normalize & audit captions, auto-ingest & cinema-grade Flow clips + Nano stills with **global cross-episode SHA-256 Zero-Reuse Lock**, render Remotion procedural/animated-still blocks with `--browser-executable=/opt/google/chrome/google-chrome --concurrency=3` (never heavy `OffthreadVideo` blur chains), composite lossless RGBA kinetic captions, master `-14` to `-15 LUFS` audio with post-`loudnorm` `apad/atrim` (`0.000s` drift).
-- **Checkpoint 2 (Expanded 11-Gate Hard QC & Delivery):**
-  - Run **`python studio.py qc <slug>`** (`verify_origin_loop_qc` + **11-gate** editorial/technical audit including Gate #11 Zero Diagram Repetition & No Generic Wireframe Prisms + Script-Aligned Caption Audit) AND visually inspect **6–9 sampled QA frames** via `read_file`. Log QC to `studio.db`, write `final_review.json` (`status: "pass"`), `render_report.json`, and `checkpoint_compose.json` (`status: "awaiting_human"`), then deliver `final.mp4`, `subtitles.srt`, and `studio.py seo <slug>`.
+- **Act-by-Act Long-Form Production Workflow (`3–4 min` per Act):**
+  - For all 10–15 min Long-Form documentaries, author, render, and visually QA **Act-by-Act (`Act 1 → Act 2 → Act 3 → Act 4`, ~3–4 min per Act)** rather than generating 100+ scenes in a single rushed pass. Verify every Act maintains bespoke colored engineering visuals, exact `word_triggers` sync, and zero template spam before stitching the full master.
+- **Checkpoint 2 (Expanded 12-Gate Hard QC & Delivery):**
+  - Run **`python studio.py qc <slug>`** (`verify_origin_loop_qc` + **12-gate** editorial/technical audit including Gate #11 Zero Diagram Repetition & No Generic Wireframe Prisms + **Gate #12 Anti-Template-Spam Cap** + Script-Aligned Caption Audit) AND visually inspect **Act 1–4 sampled QA frames** via `read_file`. Log QC to `studio.db`, write `final_review.json` (`status: "pass"`), `render_report.json`, and `checkpoint_compose.json` (`status: "awaiting_human"`), then deliver `final.mp4`, `subtitles.srt`, and `studio.py seo <slug>`.
 
 ---
 
@@ -107,7 +112,7 @@ Tag every scene with **one** module (`Purposeful Restraint` — max 1 primary vi
 .venv/bin/python studio.py check <slug>              # Verify dropped media + global SHA-256 lock
 .venv/bin/python studio.py script <slug>             # View / --export / --import editable script
 .venv/bin/python studio.py seo <slug>                # Copy-ready YouTube Title, Description, Tags
-.venv/bin/python studio.py qc <slug>                 # Run expanded 10-gate 9+ Documentary Hard QC
+.venv/bin/python studio.py qc <slug>                 # Run expanded 12-gate 9+ Documentary Hard QC
 .venv/bin/python studio.py search "<query>"          # Instant search across episodes, facts, prompts
 .venv/bin/python studio.py backup                    # Timestamped SQL + JSON backup into backups/
 ```

@@ -370,6 +370,115 @@ def audit_diagram_repetition_and_3d(
     }
 
 
+def audit_template_spam_cap(
+    cuts: list[dict[str, Any]],
+    blocks: list[dict[str, Any]] | None = None,
+    fmt: str = "long_form",
+) -> dict[str, Any]:
+    """Hard QC Gate #12: Anti-Template-Spam Cap.
+
+    Prevents falling back to generic text-card templates when real colored engineering
+    visuals (Manim/PyCairo physics, shaded 3D, or bespoke physical diagrams) belong on screen:
+      - StatImpactCard:      MAX 3 per Long-Form (MAX 1 per Short)
+      - ModernStepBreakdown: MAX 2 per Long-Form (MAX 1 per Short)
+    """
+    is_short = fmt in ("short", "shorts", "9:16")
+    max_stat = 1 if is_short else 3
+    max_step = 1 if is_short else 2
+
+    stat_ids: list[str] = []
+    step_ids: list[str] = []
+    word_trigger_scenes = 0
+    procedural_scenes = 0
+
+    if blocks:
+        for b in blocks:
+            for sc in b.get("scenes", []):
+                sid = str(sc.get("id") or "")
+                var = str(sc.get("variant") or "").strip().lower()
+                mod = str(sc.get("module") or "").upper()
+                if var == "stat_impact_card":
+                    stat_ids.append(sid)
+                elif var == "modern_step_breakdown":
+                    step_ids.append(sid)
+                if mod in ("LIVE_WHITEBOARD", "CONCEPT_3D", "EXPLAINER_MAP"):
+                    procedural_scenes += 1
+                    if sc.get("word_triggers"):
+                        word_trigger_scenes += 1
+    else:
+        for c in cuts:
+            sid = str(c.get("id") or "")
+            anim = str((c.get("transform") or {}).get("animation") or "").strip().lower()
+            if anim == "stat_impact_card":
+                stat_ids.append(sid)
+            elif anim == "modern_step_breakdown":
+                step_ids.append(sid)
+
+    violations: list[str] = []
+    if len(stat_ids) > max_stat:
+        violations.append(f"StatImpactCard used {len(stat_ids)}x (max {max_stat} for {fmt}): {stat_ids[:6]}")
+    if len(step_ids) > max_step:
+        violations.append(f"ModernStepBreakdown used {len(step_ids)}x (max {max_step} for {fmt}): {step_ids[:6]}")
+
+    return {
+        "passed": len(violations) == 0,
+        "stat_impact_count": len(stat_ids),
+        "stat_impact_max": max_stat,
+        "stat_impact_ids": stat_ids,
+        "modern_step_count": len(step_ids),
+        "modern_step_max": max_step,
+        "modern_step_ids": step_ids,
+        "word_trigger_scenes": word_trigger_scenes,
+        "procedural_scenes": procedural_scenes,
+        "violations": violations,
+    }
+
+
+def resolve_word_triggers(
+    scene_start_s: float,
+    scene_end_s: float,
+    captions: list[dict[str, Any]],
+    keywords: list[str],
+    *,
+    fps: int = 30,
+) -> dict[str, dict[str, Any]]:
+    """Map exact spoken keywords inside [scene_start_s, scene_end_s] to local frame triggers.
+
+    Replaces arbitrary fixed frame delays (e.g. frame 15, 45, 75) with exact ground-truth
+    spoken word timestamps from `captions_normalized.json` / `word_timestamps.json`.
+    """
+    scene_words = [
+        c for c in captions
+        if (float(c.get("endMs", 0)) / 1000.0) >= (scene_start_s - 0.15)
+        and (float(c.get("startMs", 0)) / 1000.0) <= (scene_end_s + 0.15)
+    ]
+    out: dict[str, dict[str, Any]] = {}
+    dur_f = max(1, int(round((scene_end_s - scene_start_s) * fps)))
+    for idx, kw in enumerate(keywords):
+        needle = re.sub(r"[^a-z0-9.\-]+", " ", kw.lower()).strip()
+        if not needle:
+            continue
+        parts = needle.split()
+        hit_s = None
+        for wi in range(len(scene_words)):
+            window = " ".join(
+                re.sub(r"[^a-z0-9.\-]+", "", str(scene_words[wi + k].get("word", "")).lower()).strip(".")
+                for k in range(len(parts))
+                if wi + k < len(scene_words)
+            ).strip()
+            if window == needle or (len(parts) == 1 and needle in window):
+                hit_s = float(scene_words[wi]["startMs"]) / 1000.0
+                break
+        if hit_s is not None:
+            local_f = max(0, min(dur_f - 1, int(round((hit_s - scene_start_s) * fps))))
+            out[kw] = {"time_s": round(hit_s, 3), "local_frame": local_f, "matched": True}
+        else:
+            # Fallback proportionally only if keyword wasn't spoken in window
+            fallback_f = int(round((idx / max(1, len(keywords))) * dur_f * 0.72))
+            out[kw] = {"time_s": round(scene_start_s + fallback_f / fps, 3), "local_frame": fallback_f, "matched": False}
+    return out
+
+
 def audit_origin_loop_captions(
     words: list[dict[str, Any]],
     script_text: str | None = None,
@@ -1007,8 +1116,9 @@ def audit_origin_loop_episode(
     *,
     db_path: Path | None = None,
     max_av_drift_sec: float = 0.08,
+    video_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Expanded 10-Gate 9+ Documentary Quality Audit for any Origin Loop episode.
+    """Expanded 12-Gate 9+ Documentary Quality Audit for any Origin Loop episode.
 
     Checks:
       1. angle_lock               - 1-line angle_statement present + zero verbatim Title/Thumb/Line-1 copy
@@ -1018,9 +1128,11 @@ def audit_origin_loop_episode(
       5. kinetic_typography_cov   - >= 70% scenes with kinetic typography/captions/callouts/pins (max 2 consecutive dry)
       6. audio_mix_lufs           - Real music + SFX (<= 6.0s cues) + integrated loudness near -14..-15 LUFS + no clipping
       7. av_sync_lock             - A/V stream drift <= 0.08s
-      8. caption_audit            - Unbreakable number+unit tokens & crisp inter-word spacing
+      8. caption_audit            - Unbreakable number+unit tokens, crisp spacing, >= 98% ground-truth script alignment
       9. global_sha256_zero_reuse - 100% unique assets intra-episode AND across all episodes in studio.db
      10. seo_test_and_compare     - >= 2 Titles (<= 65 chars) + >= 2 mobile A/B/C Thumbnail concepts
+     11. diagram_repetition_and_3d_lock - Zero >2x consecutive diagram repeats & zero generic unlabeled 3D wireframe prisms
+     12. anti_template_spam_cap   - StatImpactCard <= 3 (1 Short) & ModernStepBreakdown <= 2 (1 Short)
     """
     from lib import studio_db
 
@@ -1140,7 +1252,7 @@ def audit_origin_loop_episode(
     }
 
     # 6, 7, 8, 9. Technical Media QC (Audio Mix + LUFS, A/V Sync, Captions, Global SHA-256)
-    final_mp4 = pdir / "renders" / "final.mp4"
+    final_mp4 = Path(video_path) if video_path else (pdir / "renders" / "final.mp4")
     drop_check = studio_db.check_episode_drops(slug, db_path=db_path)
     asset_paths = [pdir / it["path"] for it in drop_check["items"] if it.get("status") == "dropped" and it.get("path")]
 
@@ -1220,6 +1332,20 @@ def audit_origin_loop_episode(
             f"{rep_audit['scenes_checked']} scenes checked; 0 template repeats > 2x; 0 generic 3D prisms"
             if rep_audit["passed"]
             else "; ".join(rep_issues)
+        ),
+    }
+
+    # 12. Anti-Template-Spam Cap (StatImpactCard <= 3 / ModernStepBreakdown <= 2 for Long-Form; <= 1 each Short)
+    spam_audit = audit_template_spam_cap(edit.get("cuts", []), blocks=blocks_data, fmt=fmt)
+    gates["anti_template_spam_cap"] = {
+        "passed": spam_audit["passed"],
+        "severity": "ok" if spam_audit["passed"] else "hard",
+        "detail": (
+            f"StatImpactCard={spam_audit['stat_impact_count']}/{spam_audit['stat_impact_max']}, "
+            f"ModernStepBreakdown={spam_audit['modern_step_count']}/{spam_audit['modern_step_max']}, "
+            f"word_synced_scenes={spam_audit['word_trigger_scenes']}/{spam_audit['procedural_scenes']}"
+            if spam_audit["passed"]
+            else "; ".join(spam_audit["violations"])
         ),
     }
 

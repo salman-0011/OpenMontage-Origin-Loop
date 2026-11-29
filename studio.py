@@ -281,15 +281,19 @@ def _cmd_backup(_args: argparse.Namespace) -> int:
 
 
 def _cmd_qc(args: argparse.Namespace) -> int:
-    res = audit_origin_loop_episode(args.slug)
+    vpath = Path(args.video) if getattr(args, "video", None) else None
+    if vpath and not vpath.is_absolute():
+        cand = REPO_ROOT / "projects" / args.slug / vpath
+        vpath = cand if cand.exists() else (REPO_ROOT / vpath)
+    res = audit_origin_loop_episode(args.slug, video_path=vpath)
     verdict = "PASS" if res["passed"] else "FAIL"
-    print(f"=== ORIGIN LOOP 9+ DOCUMENTARY HARD QC (11 GATES): {res['slug']} ({res['format']}) ===")
+    print(f"=== ORIGIN LOOP 9+ DOCUMENTARY HARD QC (12 GATES): {res['slug']} ({res['format']}) ===")
     print(f"Overall: {verdict} ({res['passed_count']}/{res['total_gates']} gates passed)\n")
     for name, g in res["gates"].items():
         tag = "PASS" if g["passed"] else ("WARN" if g["severity"] == "warn" else "FAIL")
-        print(f"  [{tag:<4}] {name:<28} {g['detail']}")
+        print(f"  [{tag:<4}] {name:<30} {g['detail']}")
     if args.record and res.get("technical_qc"):
-        final_mp4 = REPO_ROOT / "projects" / args.slug / "renders" / "final.mp4"
+        final_mp4 = vpath if (vpath and vpath.exists()) else (REPO_ROOT / "projects" / args.slug / "renders" / "final.mp4")
         rel = str(final_mp4.relative_to(REPO_ROOT)) if final_mp4.exists() else None
         studio_db.record_qc_run(args.slug, res["technical_qc"], final_mp4_path=rel)
         print("\nRecorded QC run in studio.db.")
@@ -336,8 +340,9 @@ def main() -> int:
     p_seo.add_argument("slug")
     p_seo.set_defaults(func=_cmd_seo)
 
-    p_qc = sub.add_parser("qc", help="Run expanded 11-gate 9+ Documentary Hard QC on an episode")
+    p_qc = sub.add_parser("qc", help="Run expanded 12-gate 9+ Documentary Hard QC on an episode")
     p_qc.add_argument("slug")
+    p_qc.add_argument("--video", help="Optional path to video MP4 (e.g. renders/final_v3.mp4)")
     p_qc.add_argument("--record", action="store_true", help="Record technical QC run into studio.db")
     p_qc.set_defaults(func=_cmd_qc)
 
