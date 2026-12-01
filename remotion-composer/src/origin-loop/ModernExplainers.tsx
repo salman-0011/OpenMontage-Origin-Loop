@@ -219,12 +219,12 @@ export const ModernStepBreakdown: React.FC<ModernStepBreakdownProps> = ({
           const borderCol = isMissing
             ? C.crimson
             : isWarn
-            ? C.orange
-            : isOk
-            ? C.green
-            : isFocused
-            ? C.yellow
-            : accent;
+              ? C.orange
+              : isOk
+                ? C.green
+                : isFocused
+                  ? C.yellow
+                  : accent;
 
           return (
             <React.Fragment key={st.number}>
@@ -309,8 +309,8 @@ export const ModernStepBreakdown: React.FC<ModernStepBreakdownProps> = ({
                     backgroundColor: isMissing
                       ? "rgba(230,57,70,0.22)"
                       : isOk
-                      ? "rgba(34,197,94,0.18)"
-                      : "rgba(56,189,248,0.16)",
+                        ? "rgba(34,197,94,0.18)"
+                        : "rgba(56,189,248,0.16)",
                     border: `1.5px solid ${borderCol}`,
                     fontFamily: "JetBrains Mono, monospace",
                     fontSize: 14,
