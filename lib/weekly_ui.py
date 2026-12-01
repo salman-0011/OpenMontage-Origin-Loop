@@ -20,6 +20,8 @@ Features:
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import os
 import threading
@@ -28,9 +30,10 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import requests
+from PIL import Image
 
 from lib import studio_db
 from lib.origin_loop_utils import apply_prompt_guard, audit_origin_loop_episode
@@ -39,6 +42,72 @@ from lib.topic_scout import (
     set_custom_weekly_slot,
     swap_weekly_slot,
 )
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MAX_UPLOAD_BYTES = 300 * 1024 * 1024  # 300 MB safety cap
+
+
+def _save_uploaded_scene_asset(
+    slug: str,
+    scene_id: str,
+    module: str,
+    raw_bytes: bytes,
+    original_filename: str = "",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Save an uploaded Flow clip or Nano still with exact Origin Loop naming + SHA-256 lock."""
+    if not raw_bytes:
+        raise ValueError("Uploaded file is empty.")
+
+    detail = studio_db.get_episode_detail(slug, db_path=db_path)
+    scene = next((s for s in detail["scenes"] if s["scene_id"] == scene_id), None)
+    if not scene:
+        raise KeyError(f"Scene '{scene_id}' not found in episode '{slug}'.")
+
+    mod = scene["module"] if scene["module"] in ("AI_CINEMATIC_CLIP", "NANO_STILL") else module
+    if mod not in ("AI_CINEMATIC_CLIP", "NANO_STILL"):
+        raise ValueError(f"Scene '{scene_id}' is module '{mod}' and does not accept clip/still uploads.")
+
+    payload = raw_bytes
+    if mod == "AI_CINEMATIC_CLIP":
+        target = REPO_ROOT / "projects" / slug / "assets" / "hero_clips" / f"{scene_id}.mp4"
+    else:
+        target = REPO_ROOT / "projects" / slug / "assets" / "images" / f"{scene_id}.png"
+        # Auto-convert JPG/WEBP/etc. to clean PNG so studio.py check & Remotion always get .png
+        if not payload.startswith(b"\x89PNG\r\n\x1a\n"):
+            try:
+                with Image.open(io.BytesIO(payload)) as im:
+                    buf = io.BytesIO()
+                    im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB").save(buf, format="PNG")
+                    payload = buf.getvalue()
+            except Exception as e:
+                raise ValueError(f"Invalid image file '{original_filename}': {e}") from e
+
+    sha = hashlib.sha256(payload).hexdigest()
+    conflict = studio_db.find_global_sha256_conflict(
+        sha, exclude_slug=slug, exclude_scene_id=scene_id, db_path=db_path
+    )
+    if conflict:
+        raise PermissionError(
+            f"ZERO-REUSE LOCK BLOCKED: Identical file already used in "
+            f"'{conflict['slug']}/{conflict['scene_id']}' ({sha[:12]})."
+        )
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target.with_suffix(target.suffix + ".tmp")
+    tmp_path.write_bytes(payload)
+    tmp_path.replace(target)
+
+    check_res = studio_db.check_episode_drops(slug, db_path=db_path)
+    return {
+        "saved_to": str(target.relative_to(REPO_ROOT)),
+        "scene_id": scene_id,
+        "module": mod,
+        "bytes": len(payload),
+        "sha256": sha[:12],
+        "check": check_res,
+        "detail": _episode_detail_payload(slug, db_path=db_path),
+    }
 
 
 def _antigravity_connected() -> bool:
@@ -376,9 +445,18 @@ HTML_PAGE = r"""<!doctype html>
   .deck-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .prompt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 14px; }
   .pcard {
-    background: #091020; border: 1px solid var(--border); border-radius: 12px;
+    background: #091020; border: 1.5px solid var(--border); border-radius: 12px;
     padding: 13px; display: flex; flex-direction: column; gap: 8px;
+    transition: border-color 0.15s ease, background 0.15s ease;
   }
+  .pcard.dragover {
+    border-color: var(--gold);
+    background: rgba(255, 212, 0, 0.08);
+  }
+  .pcard-actions {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .drop-hint { font-size: 11px; color: #64748B; margin-left: auto; }
   .pcard pre {
     margin: 0; white-space: pre-wrap; font-size: 12px; line-height: 1.45;
     background: #050912; border: 1px solid #16233B; border-radius: 8px; padding: 10px;
@@ -743,15 +821,28 @@ function renderEpisodeDeck() {
   if (d.prompts.length) {
     promptsHtml = '<div class="prompt-grid">' + d.prompts.map((p, idx) => {
       const done = p.drop_status === "dropped";
-      const tag = p.module === "AI_CINEMATIC_CLIP" ? "FLOW VEO" : "NANO STILL";
-      return `<div class="pcard">
+      const isClip = p.module === "AI_CINEMATIC_CLIP";
+      const tag = isClip ? "FLOW VEO" : "NANO STILL";
+      const accept = isClip ? "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" : "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp";
+      const upLabel = done ? "↻ Replace File" : (isClip ? "📁 Upload Clip" : "📁 Upload Still");
+      return `<div class="pcard" id="pcard-${idx}"
+          ondragover="onCardDragOver(event, ${idx})"
+          ondragleave="onCardDragLeave(${idx})"
+          ondrop="onCardDrop(event, ${idx}, '${esc(ep.slug)}', '${esc(p.scene_id)}', '${esc(p.module)}')">
         <div class="badges" style="margin-bottom:2px">
-          <span class="badge ${p.module === 'AI_CINEMATIC_CLIP' ? 'b-everyday_design' : 'b-mega_machines'}">${tag} · ${esc(p.scene_id)} · ${esc(p.duration)}</span>
+          <span class="badge ${isClip ? 'b-everyday_design' : 'b-mega_machines'}">${tag} · ${esc(p.scene_id)} · ${esc(p.duration)}</span>
           <span class="badge ${done ? 'b-done' : 'b-warn'}">${done ? 'DROPPED ✓' : 'PENDING'}</span>
         </div>
-        <div>Save as: <code>${esc(p.drop_file)}</code></div>
+        <div>Auto-saves as: <code>${esc(p.drop_file)}</code></div>
         <pre id="ep-p-${idx}">${esc(p.prompt)}</pre>
-        <button class="btn btn-cyan btn-sm" style="align-self:flex-start" onclick="copyText('ep-p-${idx}', this)">Copy Prompt</button>
+        <div class="pcard-actions">
+          <button class="btn btn-cyan btn-sm" onclick="copyText('ep-p-${idx}', this)">📋 Copy Prompt</button>
+          <input type="file" id="file-${idx}" accept="${accept}" style="display:none"
+            onchange="uploadSceneFile(this.files[0], '${esc(ep.slug)}', '${esc(p.scene_id)}', '${esc(p.module)}', ${idx})" />
+          <button class="btn ${done ? 'btn-ghost' : 'btn-done'} btn-sm" id="upbtn-${idx}"
+            onclick="document.getElementById('file-${idx}').click()">${upLabel}</button>
+          <span class="drop-hint">or drag &amp; drop here</span>
+        </div>
       </div>`;
     }).join("") + '</div>';
   } else {
@@ -840,6 +931,48 @@ function copyText(preId, btn) {
     btn.innerText = "Copied ✓";
     setTimeout(() => { btn.innerText = old; }, 1400);
   });
+}
+
+function onCardDragOver(ev, idx) {
+  ev.preventDefault();
+  const el = document.getElementById(`pcard-${idx}`);
+  if (el) el.classList.add("dragover");
+}
+
+function onCardDragLeave(idx) {
+  const el = document.getElementById(`pcard-${idx}`);
+  if (el) el.classList.remove("dragover");
+}
+
+function onCardDrop(ev, idx, slug, sceneId, module) {
+  ev.preventDefault();
+  onCardDragLeave(idx);
+  const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+  if (file) uploadSceneFile(file, slug, sceneId, module, idx);
+}
+
+async function uploadSceneFile(file, slug, sceneId, module, idx) {
+  if (!file) return;
+  const btn = document.getElementById(`upbtn-${idx}`);
+  const oldTxt = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Uploading..."; }
+  try {
+    const qs = new URLSearchParams({ slug, scene_id: sceneId, module, filename: file.name });
+    const res = await fetch(`/api/episode/upload?${qs.toString()}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Upload failed");
+    ACTIVE_DETAIL = data.detail;
+    renderEpisodeDeck();
+    loadEpisodes(false);
+    showToast(`✓ Auto-renamed & saved to ${data.saved_to} (SHA ${data.sha256})`);
+  } catch (e) {
+    showToast(e.message, false);
+    if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
+  }
 }
 
 /* ---------------- Permanent History Tab ---------------- */
@@ -1031,6 +1164,31 @@ def _make_handler(db_path: Path | None = None):
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
             try:
+                if parsed.path == "/api/episode/upload":
+                    qs = parse_qs(parsed.query)
+                    slug = (qs.get("slug") or [""])[0].strip()
+                    scene_id = (qs.get("scene_id") or [""])[0].strip()
+                    module = (qs.get("module") or [""])[0].strip()
+                    filename = (qs.get("filename") or [""])[0].strip()
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                    if length <= 0:
+                        raise ValueError("Empty file upload.")
+                    if length > MAX_UPLOAD_BYTES:
+                        raise ValueError(f"File too large (max {MAX_UPLOAD_BYTES // (1024 * 1024)} MB).")
+                    chunks: list[bytes] = []
+                    remaining = length
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                        remaining -= len(chunk)
+                    res = _save_uploaded_scene_asset(
+                        slug, scene_id, module, b"".join(chunks), filename, db_path=db_path
+                    )
+                    self._send_json(res)
+                    return
+
                 body = self._read_json()
                 if parsed.path == "/api/generate":
                     res = generate_locked_week(db_path=db_path)

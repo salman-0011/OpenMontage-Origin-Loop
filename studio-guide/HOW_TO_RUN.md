@@ -47,13 +47,13 @@ Custom port or no auto-browser:
   - 85–92 word English Short script
   - Scene plan + Flow (Veo) & Nano Banana prompts saved to `studio.db`
 
-### Step 3 — Generate & Drop Flow / Nano Media (From Same UI)
+### Step 3 — Generate & Upload Flow / Nano Media (Zero Manual Renaming!)
 1. Switch to the **`🎬 OpenMontage Production`** tab inside **http://127.0.0.1:8765**.
-2. Click your episode → click **`Copy Prompt`** on each **Flow Veo** and **Nano Still** card.
-3. Save generated files to the exact path shown on each card:
-   - Video clips → `projects/<slug>/assets/hero_clips/<scene_id>.mp4`
-   - Nano stills → `projects/<slug>/assets/images/<scene_id>.png`
-4. Click **`🔍 Check Drops`** in the UI to verify all files & the global SHA-256 Zero-Reuse Lock.
+2. Click your episode → click **`📋 Copy Prompt`** on each **Flow Veo** and **Nano Still** card.
+3. Click **`📁 Upload Clip`** / **`📁 Upload Still`** (or **drag & drop** your downloaded file right onto that card!):
+   - Automatically renames & saves to the exact required path (`projects/<slug>/assets/hero_clips/<scene_id>.mp4` or `projects/<slug>/assets/images/<scene_id>.png`)
+   - Auto-converts `.jpg`/`.webp` stills to crisp `.png`
+   - Automatically enforces the Global SHA-256 Zero-Reuse Lock and flips the badge to **`DROPPED ✓`**!
 
 ### Step 4 — Render, 12-Gate QC & Copy YouTube SEO
 1. Click **`🚀 Continue in Antigravity`** on the episode card (or tell Antigravity `"media dropped, render <slug>"`).
