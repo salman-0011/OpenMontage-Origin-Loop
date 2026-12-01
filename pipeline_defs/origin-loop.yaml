@@ -42,14 +42,10 @@ production_modes:
       - audio_mixer
     optional_tools:
       - hyperframes_compose
-      - threejs_world
-      - threejs_asset_catalog
       - math_animate
-      - blender_world
       - image_selector
       - google_imagen
       - gemini_fal_image
-      - diagram_gen
       - freesound_music
       - pixabay_music
       - music_library
@@ -74,20 +70,12 @@ production_modes:
       - veo_video
       - gemini_omni_video
       - gemini_omni_fal
-      - kling_o3_fal_video
-      - wan_fal_video
-      - ltx_api_video
       - image_selector
       - google_imagen
       - gemini_fal_image
       - hyperframes_compose
-      - threejs_world
-      - threejs_asset_catalog
-      - fal_3d
       - math_animate
-      - blender_world
       - google_music
-      - fal_elevenlabs_music
       - freesound_music
       - pixabay_music
       - music_library
@@ -102,7 +90,7 @@ required_skills:
 orchestration:
   mode: executive-producer
   skill: ORIGIN_LOOP_BIBLE.md
-  budget_default_usd: 3.00
+  budget_default_usd: 5.00
   max_revisions_per_stage: 2
   max_send_backs: 2
   max_wall_time_minutes: 30
@@ -110,8 +98,6 @@ orchestration:
 compatible_playbooks:
   recommended:
     - origin-loop
-  also_works:
-    - flat-motion-graphics
   custom_allowed: true
 
 stages:
@@ -222,21 +208,11 @@ stages:
       - veo_video
       - gemini_omni_video
       - gemini_omni_fal
-      - kling_o3_fal_video
-      - wan_fal_video
-      - ltx_api_video
-      - ltx_video_local
-      - threejs_world
-      - threejs_asset_catalog
-      - fal_3d
       - math_animate
-      - blender_world
-      - diagram_gen
       - music_library
       - freesound_music
       - pixabay_music
       - google_music
-      - fal_elevenlabs_music
       - audio_probe
       - audio_energy
     tools_available:
@@ -252,21 +228,11 @@ stages:
       - veo_video
       - gemini_omni_video
       - gemini_omni_fal
-      - kling_o3_fal_video
-      - wan_fal_video
-      - ltx_api_video
-      - ltx_video_local
-      - threejs_world
-      - threejs_asset_catalog
-      - fal_3d
       - math_animate
-      - blender_world
-      - diagram_gen
       - music_library
       - freesound_music
       - pixabay_music
       - google_music
-      - fal_elevenlabs_music
       - audio_probe
       - audio_energy
     checkpoint_required: false

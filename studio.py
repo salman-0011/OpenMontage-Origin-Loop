@@ -2,6 +2,9 @@
 """Origin Loop (@OriginLoop) Studio CLI — Manage episodes, prompts, scripts, SEO & backups via studio.db.
 
 Usage:
+  .venv/bin/python studio.py ui [--port 8765] [--no-open]
+  .venv/bin/python studio.py week [--generate]
+  .venv/bin/python studio.py today [--done]
   .venv/bin/python studio.py list
   .venv/bin/python studio.py prompts <slug> [--html] [--open]
   .venv/bin/python studio.py check <slug>
@@ -24,6 +27,8 @@ from pathlib import Path
 
 from lib import studio_db
 from lib.origin_loop_utils import apply_prompt_guard, audit_origin_loop_episode
+from lib.topic_scout import generate_locked_week, run_topic_scout
+from lib.weekly_ui import serve_weekly_ui
 
 REPO_ROOT = Path(__file__).resolve().parent
 
@@ -314,9 +319,208 @@ def _cmd_prefs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_compact_ideas(rows: list[dict], heading: str) -> None:
+    print(f"=== {heading} ===")
+    if not rows:
+        print("  (none — run `.venv/bin/python studio.py scout` to fetch fresh English topics)")
+        return
+    print(f"{'ID':<4} {'SCR':<5} {'PILLAR':<17} {'PROOF':<26} {'TOPIC'}")
+    print("-" * 105)
+    for r in rows:
+        title = (r.get("title") or "").strip()
+        if len(title) > 58:
+            title = title[:55] + "..."
+        proof = (r.get("proof_metric") or r.get("source") or "-")[:25]
+        print(
+            f"#{r['id']:<3} {float(r['demand_score']):<5.1f} {r['pillar']:<17} {proof:<26} {title}"
+        )
+
+
+def _print_topic_brief(brief: dict) -> None:
+    active = brief.get("active")
+    counts = brief.get("counts", {})
+    covered = brief.get("covered_slugs", [])
+    print("=== ORIGIN LOOP SESSION BRIEF (CONTEXT-SAFE) ===")
+    print(
+        f"Backlog: {counts.get('new', 0)} new | {counts.get('picked', 0)} picked | "
+        f"{counts.get('done', 0)} done | {counts.get('skipped', 0)} skipped"
+    )
+    if covered:
+        print("Already Covered (DO NOT REPEAT): " + ", ".join(covered[:12]))
+    if not active:
+        print("\nActive Topic: NONE — pick one with `.venv/bin/python studio.py pick <ID>`")
+        if brief.get("top_backup"):
+            print("Top Ready Candidates:")
+            for r in brief["top_backup"]:
+                print(f"  #{r['id']} [{r['demand_score']:.1f} | {r['pillar']}] {r['title']} ({r['proof_metric']})")
+        return
+    print(f"\nACTIVE TOPIC (#{active['id']} | {active['pillar']} | Score {active['demand_score']:.1f}/100)")
+    print(f"  Title    : {active['title']}")
+    print(f"  Proof    : {active.get('proof_metric') or active['source']} ({active.get('source_channel') or '-'})")
+    if active.get("source_url"):
+        print(f"  Ref URL  : {active['source_url']}")
+    if active.get("hook_seed"):
+        print(f"  Angle    : {active['hook_seed']}")
+    print("  Target   : English Tier-1 (US/UK) Short | 35-45s | 85-92 words | 0-2s real hook + number")
+    print("  DNA Rule : Engineering/science/origin lens; 2-source facts; unified cinema + Nano cutaways.")
+
+
+def _cmd_scout(args: argparse.Namespace) -> int:
+    res = run_topic_scout(pillar=args.pillar, top=args.top, include_suggest=not args.no_suggest)
+    stats_str = ", ".join(f"{k}={v}" for k, v in sorted(res["source_stats"].items()))
+    up = res["upsert"]
+    print(
+        f"Scouted ({stats_str}) -> +{up['inserted']} new, {up['updated']} refreshed, "
+        f"{res['pruned']} pruned | Backlog: {res['counts']['new']} new"
+    )
+    label = f"TOP {len(res['top'])} ENGLISH TOPICS" + (f" ({args.pillar})" if args.pillar else "")
+    _print_compact_ideas(res["top"], label)
+    print("\nNext: `.venv/bin/python studio.py pick <ID>` to lock one, or `skip <ID>` to reject.")
+    return 0
+
+
+def _cmd_ideas(args: argparse.Namespace) -> int:
+    rows = studio_db.list_topic_ideas(status=args.status, pillar=args.pillar, limit=args.top)
+    counts = studio_db.count_topic_ideas()
+    label = f"TOPIC BACKLOG ({args.status.upper()}, top {args.top})" + (f" [{args.pillar}]" if args.pillar else "")
+    _print_compact_ideas(rows, label)
+    print(
+        f"Counts: {counts['new']} new | {counts['picked']} picked | "
+        f"{counts['done']} done | {counts['skipped']} skipped"
+    )
+    return 0
+
+
+def _cmd_pick(args: argparse.Namespace) -> int:
+    studio_db.set_topic_status(args.id, "picked", exclusive_pick=True)
+    _print_topic_brief(studio_db.get_active_topic_brief())
+    return 0
+
+
+def _cmd_brief(_args: argparse.Namespace) -> int:
+    _print_topic_brief(studio_db.get_active_topic_brief())
+    return 0
+
+
+def _cmd_skip(args: argparse.Namespace) -> int:
+    for tid in args.ids:
+        row = studio_db.set_topic_status(tid, "skipped", exclusive_pick=False)
+        print(f"Skipped #{row['id']}: {row['title']}")
+    return 0
+
+
+def _cmd_done(args: argparse.Namespace) -> int:
+    row = studio_db.set_topic_status(args.id, "done", linked_slug=args.slug, exclusive_pick=False)
+    print(f"Marked DONE #{row['id']}: {row['title']}" + (f" (slug={args.slug})" if args.slug else ""))
+    return 0
+
+
+def _cmd_ui(args: argparse.Namespace) -> int:
+    serve_weekly_ui(host="127.0.0.1", port=args.port, open_browser=not args.no_open)
+    return 0
+
+
+def _cmd_week(args: argparse.Namespace) -> int:
+    state = studio_db.get_weekly_state()
+    if args.generate:
+        try:
+            res = generate_locked_week()
+            state = res["state"]
+            print(f"Locked Week #{state['batch_num']} with 7 fresh English Tier-1 topics!")
+        except PermissionError as e:
+            print(f"LOCKED: {e}", file=sys.stderr)
+            return 1
+    if not state["slots"]:
+        print("No active week yet. Run `.venv/bin/python studio.py ui` or `.venv/bin/python studio.py week --generate`.")
+        return 0
+    up_id = state["up_next"]["id"] if state["up_next"] else None
+    lock_note = "UNLOCKED (ready for next 7)" if state["can_generate_next"] else f"LOCKED ({state['done_count']}/7 done)"
+    print(f"=== ORIGIN LOOP WEEK #{state['batch_num']} — {lock_note} ===")
+    for s in state["slots"]:
+        if s["status"] == "done":
+            tag = f"DONE {(s['completed_at'] or '')[:10]}"
+        elif s["id"] == up_id:
+            tag = "TODAY ->"
+        else:
+            tag = "PENDING"
+        title = s["title"][:54] + ("..." if len(s["title"]) > 54 else "")
+        print(f"  Day {s['slot_day']} [{tag:<15}] {s['pillar']:<17} {title} ({s.get('proof_metric') or s['source']})")
+    print(f"Permanent History: {state['history_done_count']} completed | Launch UI: `.venv/bin/python studio.py ui`")
+    return 0
+
+
+def _cmd_today(args: argparse.Namespace) -> int:
+    state = studio_db.get_weekly_state()
+    up = state.get("up_next")
+    if not up:
+        print("=== ORIGIN LOOP TODAY (CONTEXT-SAFE) ===")
+        print(f"All 7 topics in Week #{state['batch_num']} are DONE! Run `studio.py ui` or `studio.py week --generate` for the next 7.")
+        return 0
+    if args.done:
+        res = studio_db.mark_weekly_slot_done(up["id"])
+        st = res["state"]
+        print(f"PERMANENTLY MARKED DONE: Day {up['slot_day']} — {up['title']} ({st['done_count']}/7 complete)")
+        if st["can_generate_next"]:
+            print("7/7 COMPLETE! Next 7 topics are now UNLOCKED.")
+        elif st["up_next"]:
+            nxt = st["up_next"]
+            print(f"Next Up -> Day {nxt['slot_day']}: {nxt['title']}")
+        return 0
+    print(f"=== ORIGIN LOOP TODAY (Week #{up['batch_num']} · Day {up['slot_day']}/7) ===")
+    print(f"  Topic   : {up['title']}")
+    print(f"  Pillar  : {up['pillar']} | Proof: {up.get('proof_metric') or up['source']} ({up.get('source_channel') or '-'})")
+    if up.get("source_url"):
+        print(f"  Ref URL : {up['source_url']}")
+    if up.get("hook_seed"):
+        print(f"  Angle   : {up['hook_seed']}")
+    print("  Target  : English Tier-1 (US/UK) Short | 35-45s | 85-92 words | 0-2s real hook + number")
+    print(f"  Progress: {state['done_count']}/7 Done | Mark permanent done: `.venv/bin/python studio.py today --done`")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Origin Loop Studio CLI (SQLite studio.db)")
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_ui = sub.add_parser("ui", help="Launch the Origin Loop Weekly Topic Studio Web UI")
+    p_ui.add_argument("--port", type=int, default=8765, help="Local port (default 8765)")
+    p_ui.add_argument("--no-open", action="store_true", help="Do not auto-open system browser")
+    p_ui.set_defaults(func=_cmd_ui)
+
+    p_wk = sub.add_parser("week", help="View locked 7-day calendar (or --generate when 7/7 done)")
+    p_wk.add_argument("--generate", action="store_true", help="Generate & lock next 7 topics (only allowed when 0 pending)")
+    p_wk.set_defaults(func=_cmd_week)
+
+    p_td = sub.add_parser("today", help="Print ~150-token active topic brief (or --done to lock permanently)")
+    p_td.add_argument("--done", action="store_true", help="Irreversibly mark today's topic DONE and save to History")
+    p_td.set_defaults(func=_cmd_today)
+
+    p_sct = sub.add_parser("scout", help="Fetch & rank fresh English Tier-1 topics into studio.db (context-safe)")
+    p_sct.add_argument("--pillar", choices=studio_db.VALID_TOPIC_PILLARS, help="Filter top output by Origin Loop pillar")
+    p_sct.add_argument("--top", type=int, default=5, help="Max topics to display (default 5, context-safe)")
+    p_sct.add_argument("--no-suggest", action="store_true", help="Skip YouTube US autocomplete seeds")
+    p_sct.set_defaults(func=_cmd_scout)
+
+    p_id = sub.add_parser("ideas", help="View top ranked topics from studio.db offline (<=250 tokens)")
+    p_id.add_argument("--pillar", choices=studio_db.VALID_TOPIC_PILLARS)
+    p_id.add_argument("--status", choices=(*studio_db.VALID_TOPIC_STATUSES, "all"), default="new")
+    p_id.add_argument("--top", type=int, default=5)
+    p_id.set_defaults(func=_cmd_ideas)
+
+    p_pk = sub.add_parser("pick", help="Lock one topic ID as your active next video & print compact brief")
+    p_pk.add_argument("id", type=int)
+    p_pk.set_defaults(func=_cmd_pick)
+
+    sub.add_parser("brief", help="Print ~200-token stateless handoff brief for any fresh chat session").set_defaults(func=_cmd_brief)
+
+    p_sk = sub.add_parser("skip", help="Permanently reject topic ID(s) so they never appear again")
+    p_sk.add_argument("ids", type=int, nargs="+")
+    p_sk.set_defaults(func=_cmd_skip)
+
+    p_dn = sub.add_parser("done", help="Mark a topic ID as produced")
+    p_dn.add_argument("id", type=int)
+    p_dn.add_argument("--slug", help="Optional episode slug to link")
+    p_dn.set_defaults(func=_cmd_done)
 
     sub.add_parser("list", help="List all episodes with drop-in and QC status").set_defaults(func=_cmd_list)
 

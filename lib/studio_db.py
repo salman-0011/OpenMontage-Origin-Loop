@@ -128,10 +128,66 @@ CREATE TABLE IF NOT EXISTS studio_prefs (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS topic_ideas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    pillar TEXT NOT NULL CHECK(pillar IN ('everyday_design', 'mega_machines', 'engineering_fails', 'hidden_origins')),
+    source TEXT NOT NULL,
+    source_channel TEXT,
+    source_url TEXT,
+    proof_metric TEXT,
+    demand_score REAL NOT NULL DEFAULT 0.0,
+    outlier_ratio REAL,
+    views INTEGER,
+    hook_seed TEXT,
+    status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new', 'picked', 'done', 'skipped')),
+    linked_slug TEXT,
+    discovered_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS weekly_slots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_num INTEGER NOT NULL,
+    slot_day INTEGER NOT NULL CHECK(slot_day BETWEEN 1 AND 7),
+    title TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    pillar TEXT NOT NULL CHECK(pillar IN ('everyday_design', 'mega_machines', 'engineering_fails', 'hidden_origins')),
+    source TEXT NOT NULL,
+    source_channel TEXT,
+    source_url TEXT,
+    proof_metric TEXT,
+    demand_score REAL NOT NULL DEFAULT 0.0,
+    hook_seed TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'done')),
+    completed_at TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(batch_num, slot_day)
+);
+
+CREATE TABLE IF NOT EXISTS topic_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    pillar TEXT NOT NULL,
+    outcome TEXT NOT NULL CHECK(outcome IN ('done', 'rejected', 'episode')),
+    batch_num INTEGER,
+    completed_date TEXT NOT NULL,
+    completed_at TEXT NOT NULL,
+    source_url TEXT,
+    proof_metric TEXT,
+    notes TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_scenes_episode ON scenes(episode_id, order_idx);
 CREATE INDEX IF NOT EXISTS idx_scenes_sha256 ON scenes(asset_sha256);
 CREATE INDEX IF NOT EXISTS idx_facts_episode ON facts(episode_id);
 CREATE INDEX IF NOT EXISTS idx_qc_episode ON qc_runs(episode_id, checked_at);
+CREATE INDEX IF NOT EXISTS idx_topics_status_score ON topic_ideas(status, demand_score DESC);
+CREATE INDEX IF NOT EXISTS idx_topics_pillar ON topic_ideas(pillar, status);
+CREATE INDEX IF NOT EXISTS idx_weekly_batch ON weekly_slots(batch_num, slot_day);
+CREATE INDEX IF NOT EXISTS idx_history_outcome ON topic_history(outcome, completed_at DESC);
 """
 
 
@@ -855,6 +911,627 @@ def backup_db(backups_dir: Path | None = None, db_path: Path | None = None) -> d
             ep_d["seo"] = dict(seo_r) if seo_r else None
             ep_d["qc_runs"] = [dict(r) for r in conn.execute("SELECT * FROM qc_runs WHERE episode_id=? ORDER BY id", (ep_id,)).fetchall()]
             snapshot["episodes"].append(ep_d)
+        snapshot["topic_ideas"] = [
+            dict(r) for r in conn.execute("SELECT * FROM topic_ideas ORDER BY demand_score DESC, id DESC").fetchall()
+        ]
+        snapshot["weekly_slots"] = [
+            dict(r) for r in conn.execute("SELECT * FROM weekly_slots ORDER BY batch_num DESC, slot_day ASC").fetchall()
+        ]
+        snapshot["topic_history"] = [
+            dict(r) for r in conn.execute("SELECT * FROM topic_history ORDER BY completed_at DESC, id DESC").fetchall()
+        ]
         json_path.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8")
 
     return {"sql_backup": str(sql_path), "json_backup": str(json_path)}
+
+
+# ---------------------------------------------------------------------------
+# Topic Scout Backlog & Zero-Context-Loss Brief Helpers (Pillar 1)
+# ---------------------------------------------------------------------------
+
+VALID_TOPIC_PILLARS = ("everyday_design", "mega_machines", "engineering_fails", "hidden_origins")
+VALID_TOPIC_STATUSES = ("new", "picked", "done", "skipped")
+
+
+def topic_fingerprint(title: str) -> str:
+    """Stable normalized fingerprint for cross-source deduplication."""
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", (title or "").lower())
+    stop = {
+        "the", "a", "an", "of", "to", "in", "on", "for", "and", "or", "is", "are",
+        "was", "were", "how", "why", "what", "this", "that", "with", "from", "you",
+        "your", "actually", "really", "ever", "shorts", "short",
+    }
+    tokens = sorted({tok for tok in cleaned.split() if len(tok) > 2 and tok not in stop})
+    basis = " ".join(tokens[:10]) if tokens else cleaned.strip()
+    return hashlib.sha1(basis.encode("utf-8")).hexdigest()[:16]
+
+
+def get_covered_topic_corpus(db_path: Path | None = None) -> list[dict[str, str]]:
+    """Return compact list of already-produced/planned episodes + done/skipped topics for dedup."""
+    init_db(db_path)
+    with connect(db_path) as conn:
+        eps = [
+            {"slug": r["slug"], "title": r["title"], "status": r["status"]}
+            for r in conn.execute("SELECT slug, title, status FROM episodes ORDER BY id DESC").fetchall()
+        ]
+    return eps
+
+
+def upsert_topic_ideas(
+    ideas: list[dict[str, Any]],
+    *,
+    db_path: Path | None = None,
+) -> dict[str, int]:
+    """Insert or refresh scouted topic ideas without overwriting picked/done/skipped statuses."""
+    init_db(db_path)
+    now = _now_iso()
+    inserted = 0
+    updated = 0
+    ignored = 0
+
+    with connect(db_path) as conn:
+        for item in ideas:
+            title = (item.get("title") or "").strip()
+            if not title:
+                continue
+            fp = item.get("fingerprint") or topic_fingerprint(title)
+            pillar = item.get("pillar") or "everyday_design"
+            if pillar not in VALID_TOPIC_PILLARS:
+                pillar = "everyday_design"
+
+            existing = conn.execute(
+                "SELECT id, status, demand_score FROM topic_ideas WHERE fingerprint = ?",
+                (fp,),
+            ).fetchone()
+
+            if existing:
+                if existing["status"] in ("skipped", "done", "picked"):
+                    ignored += 1
+                    continue
+                # Keep the stronger signal/score if rescanned
+                new_score = max(float(existing["demand_score"] or 0.0), float(item.get("demand_score") or 0.0))
+                conn.execute(
+                    """
+                    UPDATE topic_ideas
+                    SET demand_score = ?,
+                        pillar = ?,
+                        proof_metric = COALESCE(?, proof_metric),
+                        outlier_ratio = COALESCE(?, outlier_ratio),
+                        views = COALESCE(?, views),
+                        source_url = COALESCE(?, source_url),
+                        hook_seed = COALESCE(?, hook_seed),
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        round(new_score, 2),
+                        pillar,
+                        item.get("proof_metric"),
+                        item.get("outlier_ratio"),
+                        item.get("views"),
+                        item.get("source_url"),
+                        item.get("hook_seed"),
+                        now,
+                        existing["id"],
+                    ),
+                )
+                updated += 1
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO topic_ideas(
+                        fingerprint, title, pillar, source, source_channel, source_url,
+                        proof_metric, demand_score, outlier_ratio, views, hook_seed,
+                        status, linked_slug, discovered_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', NULL, ?, ?)
+                    """,
+                    (
+                        fp,
+                        title[:140],
+                        pillar,
+                        str(item.get("source") or "yt_outlier"),
+                        item.get("source_channel"),
+                        item.get("source_url"),
+                        item.get("proof_metric"),
+                        round(float(item.get("demand_score") or 0.0), 2),
+                        item.get("outlier_ratio"),
+                        item.get("views"),
+                        (item.get("hook_seed") or "")[:160] or None,
+                        now,
+                        now,
+                    ),
+                )
+                inserted += 1
+
+    return {"inserted": inserted, "updated": updated, "ignored": ignored}
+
+
+def prune_topic_ideas(
+    *,
+    max_new: int = 120,
+    max_age_days: int = 45,
+    db_path: Path | None = None,
+) -> int:
+    """Keep backlog lean: auto-delete stale or low-ranked 'new' ideas; never touch picked/done/skipped."""
+    init_db(db_path)
+    deleted = 0
+    with connect(db_path) as conn:
+        # 1. Remove stale untouched 'new' rows older than max_age_days
+        cur1 = conn.execute(
+            """
+            DELETE FROM topic_ideas
+            WHERE status = 'new'
+              AND julianday('now') - julianday(updated_at) > ?
+            """,
+            (float(max_age_days),),
+        )
+        deleted += cur1.rowcount or 0
+
+        # 2. Enforce hard cap on 'new' backlog size (keep highest-scoring max_new)
+        cur2 = conn.execute(
+            """
+            DELETE FROM topic_ideas
+            WHERE status = 'new'
+              AND id NOT IN (
+                  SELECT id FROM topic_ideas
+                  WHERE status = 'new'
+                  ORDER BY demand_score DESC, updated_at DESC
+                  LIMIT ?
+              )
+            """,
+            (int(max_new),),
+        )
+        deleted += cur2.rowcount or 0
+    return deleted
+
+
+def list_topic_ideas(
+    *,
+    status: str = "new",
+    pillar: str | None = None,
+    limit: int = 5,
+    db_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Return a strictly bounded, ranked list of topic ideas (context-window safe)."""
+    init_db(db_path)
+    clauses = []
+    params: list[Any] = []
+    if status and status != "all":
+        clauses.append("status = ?")
+        params.append(status)
+    if pillar:
+        clauses.append("pillar = ?")
+        params.append(pillar)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = f"""
+        SELECT id, title, pillar, source, source_channel, source_url,
+               proof_metric, demand_score, outlier_ratio, views, hook_seed,
+               status, linked_slug, updated_at
+        FROM topic_ideas
+        {where}
+        ORDER BY demand_score DESC, id DESC
+        LIMIT ?
+    """
+    params.append(max(1, min(int(limit), 25)))
+    with connect(db_path) as conn:
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def count_topic_ideas(db_path: Path | None = None) -> dict[str, int]:
+    init_db(db_path)
+    counts = {s: 0 for s in VALID_TOPIC_STATUSES}
+    with connect(db_path) as conn:
+        for r in conn.execute("SELECT status, COUNT(*) AS n FROM topic_ideas GROUP BY status").fetchall():
+            counts[r["status"]] = int(r["n"])
+    return counts
+
+
+def set_topic_status(
+    idea_id: int,
+    status: str,
+    *,
+    linked_slug: str | None = None,
+    exclusive_pick: bool = True,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Transition a topic idea's status (new -> picked -> done | skipped)."""
+    if status not in VALID_TOPIC_STATUSES:
+        raise ValueError(f"Invalid topic status: {status}")
+    init_db(db_path)
+    now = _now_iso()
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT * FROM topic_ideas WHERE id = ?", (int(idea_id),)).fetchone()
+        if not row:
+            raise KeyError(f"Topic idea #{idea_id} not found in studio.db.")
+        if status == "picked" and exclusive_pick:
+            # Keep only 1 active picked topic at a time so focus stays razor-sharp
+            conn.execute(
+                "UPDATE topic_ideas SET status = 'new', updated_at = ? WHERE status = 'picked' AND id != ?",
+                (now, int(idea_id)),
+            )
+        conn.execute(
+            "UPDATE topic_ideas SET status = ?, linked_slug = COALESCE(?, linked_slug), updated_at = ? WHERE id = ?",
+            (status, linked_slug, now, int(idea_id)),
+        )
+        updated = conn.execute("SELECT * FROM topic_ideas WHERE id = ?", (int(idea_id),)).fetchone()
+        return dict(updated)
+
+
+def get_active_topic_brief(db_path: Path | None = None) -> dict[str, Any]:
+    """Return a compact, stateless session handoff brief (<220 tokens when rendered)."""
+    init_db(db_path)
+    with connect(db_path) as conn:
+        picked = conn.execute(
+            "SELECT * FROM topic_ideas WHERE status = 'picked' ORDER BY updated_at DESC LIMIT 1"
+        ).fetchone()
+        covered = [
+            r["slug"]
+            for r in conn.execute("SELECT slug FROM episodes ORDER BY id DESC LIMIT 20").fetchall()
+        ]
+        counts = {s: 0 for s in VALID_TOPIC_STATUSES}
+        for r in conn.execute("SELECT status, COUNT(*) AS n FROM topic_ideas GROUP BY status").fetchall():
+            counts[r["status"]] = int(r["n"])
+        top_backup = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, title, pillar, demand_score, proof_metric FROM topic_ideas "
+                "WHERE status = 'new' ORDER BY demand_score DESC LIMIT 3"
+            ).fetchall()
+        ]
+    return {
+        "active": dict(picked) if picked else None,
+        "covered_slugs": covered,
+        "counts": counts,
+        "top_backup": top_backup,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Strict Weekly 7-Day Locked Planner & Permanent Irreversible History
+# ---------------------------------------------------------------------------
+
+def _title_tokens(text: str) -> set[str]:
+    stop = {
+        "the", "a", "an", "of", "to", "in", "on", "for", "and", "or", "is", "are",
+        "was", "were", "how", "why", "what", "this", "that", "with", "from", "you",
+        "your", "actually", "really", "ever", "does", "did", "have", "has", "can",
+        "short", "shorts", "video", "about", "into", "their", "they", "them", "its",
+        "our", "one", "new", "most", "best", "make", "made", "built", "build",
+    }
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return {w for w in words if len(w) > 2 and w not in stop}
+
+
+def _today_date_str() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def sync_episodes_into_history(db_path: Path | None = None) -> int:
+    """Ensure every existing Origin Loop episode in `episodes` is permanently recorded in `topic_history`."""
+    init_db(db_path)
+    added = 0
+    with connect(db_path) as conn:
+        eps = conn.execute("SELECT slug, title, created_at, updated_at FROM episodes").fetchall()
+        for ep in eps:
+            fp = topic_fingerprint(f"{ep['title']} {ep['slug']}")
+            ts = ep["updated_at"] or ep["created_at"] or _now_iso()
+            dt = ts[:10]
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO topic_history(
+                    fingerprint, title, pillar, outcome, batch_num,
+                    completed_date, completed_at, source_url, proof_metric, notes
+                ) VALUES (?, ?, 'mega_machines', 'episode', NULL, ?, ?, NULL, 'Existing Episode', ?)
+                """,
+                (fp, ep["title"], dt, ts, f"episode:{ep['slug']}"),
+            )
+            added += cur.rowcount or 0
+    return added
+
+
+def get_all_used_topics(
+    *,
+    exclude_slot_id: int | None = None,
+    db_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Return every topic ever completed, rejected, produced as an episode, or currently active."""
+    sync_episodes_into_history(db_path=db_path)
+    items: list[dict[str, Any]] = []
+    with connect(db_path) as conn:
+        for r in conn.execute(
+            "SELECT title, fingerprint, outcome, completed_date, notes FROM topic_history"
+        ).fetchall():
+            items.append({
+                "title": r["title"],
+                "fingerprint": r["fingerprint"],
+                "reason": r["outcome"],
+                "date": r["completed_date"],
+                "extra": r["notes"] or "",
+            })
+        for ep in conn.execute("SELECT slug, title, created_at FROM episodes").fetchall():
+            items.append({
+                "title": f"{ep['title']} ({ep['slug']})",
+                "fingerprint": topic_fingerprint(ep["title"]),
+                "reason": "episode",
+                "date": (ep["created_at"] or "")[:10],
+                "extra": ep["slug"],
+            })
+        # Also protect against duplicating another slot in the latest active batch
+        latest = conn.execute("SELECT MAX(batch_num) AS b FROM weekly_slots").fetchone()
+        if latest and latest["b"] is not None:
+            for s in conn.execute(
+                "SELECT id, slot_day, title, fingerprint, status, created_at FROM weekly_slots WHERE batch_num = ?",
+                (latest["b"],),
+            ).fetchall():
+                if exclude_slot_id is not None and s["id"] == exclude_slot_id:
+                    continue
+                items.append({
+                    "title": s["title"],
+                    "fingerprint": s["fingerprint"],
+                    "reason": f"Day {s['slot_day']} (current week)",
+                    "date": (s["created_at"] or "")[:10],
+                    "extra": "",
+                })
+    return items
+
+
+def check_topic_duplicate(
+    title: str,
+    *,
+    exclude_slot_id: int | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any] | None:
+    """Return the first matching historical/episode/active duplicate if found, else None."""
+    fp = topic_fingerprint(title)
+    t_toks = _title_tokens(title)
+    if not t_toks:
+        return None
+    for item in get_all_used_topics(exclude_slot_id=exclude_slot_id, db_path=db_path):
+        if item["fingerprint"] == fp:
+            return item
+        e_toks = _title_tokens(f"{item['title']} {item.get('extra', '')}")
+        if not e_toks:
+            continue
+        overlap = len(t_toks & e_toks)
+        ratio = overlap / max(1, min(len(t_toks), len(e_toks)))
+        if (overlap >= 2 and ratio >= 0.45) or (overlap >= 3):
+            return item
+    return None
+
+
+def get_weekly_state(db_path: Path | None = None) -> dict[str, Any]:
+    """Return the current locked 7-day batch, strict unlock status, up-next slot, and history."""
+    sync_episodes_into_history(db_path=db_path)
+    with connect(db_path) as conn:
+        latest_row = conn.execute("SELECT MAX(batch_num) AS b FROM weekly_slots").fetchone()
+        batch_num = int(latest_row["b"]) if (latest_row and latest_row["b"] is not None) else 0
+        slots: list[dict[str, Any]] = []
+        if batch_num > 0:
+            slots = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM weekly_slots WHERE batch_num = ? ORDER BY slot_day ASC",
+                    (batch_num,),
+                ).fetchall()
+            ]
+        done_count = sum(1 for s in slots if s["status"] == "done")
+        pending_count = sum(1 for s in slots if s["status"] == "pending")
+        can_generate_next = (len(slots) == 0) or (pending_count == 0 and done_count >= 7)
+
+        pref_row = conn.execute(
+            "SELECT value FROM studio_prefs WHERE key = 'active_weekly_slot_id'"
+        ).fetchone()
+        pref_slot_id = int(pref_row["value"]) if (pref_row and str(pref_row["value"]).isdigit()) else None
+        up_next = next((s for s in slots if s["id"] == pref_slot_id and s["status"] == "pending"), None)
+        if up_next is None:
+            up_next = next((s for s in slots if s["status"] == "pending"), None)
+
+        history_done = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT id, title, pillar, outcome, batch_num, completed_date, completed_at,
+                       source_url, proof_metric, notes
+                FROM topic_history
+                WHERE outcome IN ('done', 'episode')
+                ORDER BY completed_at DESC, id DESC
+                LIMIT 200
+                """
+            ).fetchall()
+        ]
+        rejected_count = int(
+            conn.execute("SELECT COUNT(*) AS n FROM topic_history WHERE outcome = 'rejected'").fetchone()["n"]
+        )
+
+    return {
+        "batch_num": batch_num,
+        "slots": slots,
+        "done_count": done_count,
+        "total_slots": len(slots),
+        "pending_count": pending_count,
+        "can_generate_next": can_generate_next,
+        "up_next": up_next,
+        "history": history_done,
+        "history_done_count": len(history_done),
+        "rejected_count": rejected_count,
+    }
+
+
+def save_new_weekly_batch(
+    chosen_seven: list[dict[str, Any]],
+    *,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Atomically lock a new 7-topic batch ONLY if no pending slots remain in the current batch."""
+    if len(chosen_seven) != 7:
+        raise ValueError(f"Weekly batch requires exactly 7 topics, got {len(chosen_seven)}.")
+    state = get_weekly_state(db_path=db_path)
+    if not state["can_generate_next"]:
+        raise PermissionError(
+            f"Current Week #{state['batch_num']} is LOCKED ({state['done_count']}/7 done). "
+            f"Mark all 7 topics Done before generating the next 7."
+        )
+    next_batch = state["batch_num"] + 1
+    now = _now_iso()
+    with connect(db_path) as conn:
+        for idx, item in enumerate(chosen_seven, start=1):
+            title = (item.get("title") or "").strip()[:140]
+            pillar = item.get("pillar") or "everyday_design"
+            if pillar not in VALID_TOPIC_PILLARS:
+                pillar = "everyday_design"
+            fp = item.get("fingerprint") or topic_fingerprint(title)
+            conn.execute(
+                """
+                INSERT INTO weekly_slots(
+                    batch_num, slot_day, title, fingerprint, pillar, source,
+                    source_channel, source_url, proof_metric, demand_score,
+                    hook_seed, status, completed_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?)
+                """,
+                (
+                    next_batch,
+                    idx,
+                    title,
+                    fp,
+                    pillar,
+                    str(item.get("source") or "yt_outlier"),
+                    item.get("source_channel"),
+                    item.get("source_url"),
+                    item.get("proof_metric"),
+                    round(float(item.get("demand_score") or 0.0), 1),
+                    (item.get("hook_seed") or "")[:160] or None,
+                    now,
+                ),
+            )
+    return get_weekly_state(db_path=db_path)
+
+
+def mark_weekly_slot_done(slot_id: int, *, db_path: Path | None = None) -> dict[str, Any]:
+    """IRREVERSIBLY mark a slot Done and permanently record it in topic_history with today's date."""
+    init_db(db_path)
+    now = _now_iso()
+    today = _today_date_str()
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT * FROM weekly_slots WHERE id = ?", (int(slot_id),)).fetchone()
+        if not row:
+            raise KeyError(f"Slot #{slot_id} not found.")
+        if row["status"] == "done":
+            # Irreversible: already done, never unmark
+            return {"slot": dict(row), "already_done": True, "state": get_weekly_state(db_path=db_path)}
+
+        conn.execute(
+            "UPDATE weekly_slots SET status = 'done', completed_at = ? WHERE id = ? AND status = 'pending'",
+            (now, int(slot_id)),
+        )
+        conn.execute(
+            """
+            INSERT INTO topic_history(
+                fingerprint, title, pillar, outcome, batch_num,
+                completed_date, completed_at, source_url, proof_metric, notes
+            ) VALUES (?, ?, ?, 'done', ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(fingerprint) DO UPDATE SET
+                outcome = 'done',
+                batch_num = excluded.batch_num,
+                completed_date = excluded.completed_date,
+                completed_at = excluded.completed_at
+            """,
+            (
+                row["fingerprint"],
+                row["title"],
+                row["pillar"],
+                row["batch_num"],
+                today,
+                now,
+                row["source_url"],
+                row["proof_metric"],
+                f"Week #{row['batch_num']} · Day {row['slot_day']}",
+            ),
+        )
+        updated = conn.execute("SELECT * FROM weekly_slots WHERE id = ?", (int(slot_id),)).fetchone()
+    return {"slot": dict(updated), "already_done": False, "state": get_weekly_state(db_path=db_path)}
+
+
+def replace_pending_slot(
+    slot_id: int,
+    new_item: dict[str, Any],
+    *,
+    record_old_rejected: bool = True,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Replace a PENDING slot only (refuses Done slots). Optionally blacklists the replaced topic."""
+    init_db(db_path)
+    now = _now_iso()
+    today = _today_date_str()
+    with connect(db_path) as conn:
+        old = conn.execute("SELECT * FROM weekly_slots WHERE id = ?", (int(slot_id),)).fetchone()
+        if not old:
+            raise KeyError(f"Slot #{slot_id} not found.")
+        if old["status"] == "done":
+            raise PermissionError("This topic is permanently marked DONE and cannot be changed or unmarked.")
+
+        if record_old_rejected:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO topic_history(
+                    fingerprint, title, pillar, outcome, batch_num,
+                    completed_date, completed_at, source_url, proof_metric, notes
+                ) VALUES (?, ?, ?, 'rejected', ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    old["fingerprint"],
+                    old["title"],
+                    old["pillar"],
+                    old["batch_num"],
+                    today,
+                    now,
+                    old["source_url"],
+                    old["proof_metric"],
+                    f"Swapped out of Week #{old['batch_num']} Day {old['slot_day']}",
+                ),
+            )
+
+        title = (new_item.get("title") or "").strip()[:140]
+        pillar = new_item.get("pillar") or old["pillar"]
+        if pillar not in VALID_TOPIC_PILLARS:
+            pillar = old["pillar"]
+        fp = new_item.get("fingerprint") or topic_fingerprint(title)
+        conn.execute(
+            """
+            UPDATE weekly_slots
+            SET title = ?, fingerprint = ?, pillar = ?, source = ?,
+                source_channel = ?, source_url = ?, proof_metric = ?,
+                demand_score = ?, hook_seed = ?, created_at = ?
+            WHERE id = ? AND status = 'pending'
+            """,
+            (
+                title,
+                fp,
+                pillar,
+                str(new_item.get("source") or "custom"),
+                new_item.get("source_channel"),
+                new_item.get("source_url"),
+                new_item.get("proof_metric"),
+                round(float(new_item.get("demand_score") or 80.0), 1),
+                (new_item.get("hook_seed") or "")[:160] or None,
+                now,
+                int(slot_id),
+            ),
+        )
+    return get_weekly_state(db_path=db_path)
+
+
+def set_active_weekly_slot(slot_id: int, *, db_path: Path | None = None) -> dict[str, Any]:
+    """Pin a specific pending slot as the active topic synced across UI and `studio.py today`."""
+    init_db(db_path)
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT * FROM weekly_slots WHERE id = ?", (int(slot_id),)).fetchone()
+        if not row:
+            raise KeyError(f"Slot #{slot_id} not found.")
+        if row["status"] == "done":
+            raise PermissionError("Cannot activate a slot that is already permanently DONE.")
+        conn.execute(
+            "INSERT INTO studio_prefs(key, value, updated_at) VALUES ('active_weekly_slot_id', ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+            (str(int(slot_id)), _now_iso()),
+        )
+    return {"slot": dict(row), "state": get_weekly_state(db_path=db_path)}

@@ -66,29 +66,28 @@ Every script MUST satisfy all Origin Loop retention locks:
 
 ---
 
-## 4. The 5 Custom Visual Modules & Auto Prompt Guards (`#scene-plan`)
+## 4. Origin Loop 9/10 Unified Visual System (`OriginLoopShort.tsx`) & Auto Prompt Guards (`#scene-plan`)
 
-Tag every scene with **one** module (`Purposeful Restraint` — max 1 primary visual mechanism per beat):
+**HARD VISUAL LAW — BAN MS-PAINT RAW-SVG DIAGRAMS & EMPTY BLACK-VOID SLIDES:**
+- **NEVER hand-code raw SVG stick-figure drawings** (`<rect>`, `<circle>`, `<polygon>` cranes, dams, ships, or flat circles-for-sand) in React/Remotion.
+- **NEVER render empty dark-blue/black void stat cards or 2-line maps without real visual texture.**
+- **Use Remotion (`remotion-composer/src/origin-loop/OriginLoopShort.tsx`) strictly for what it excels at: motion, 2.5D camera parallax, glowing word-synced callouts, animated force vectors, cinema transitions, and broadcast safe-zone captions OVER rich cinema footage and Nano Banana artwork.**
 
-1. **`AI_CINEMATIC_CLIP`** — *Google Flow / Veo Photorealistic Motion (`flow_dropin` default at `\$0` API cost)*
-   - **Auto Prompt Guard & Duration Lock:** Always include target clip duration (e.g. `3.5s`, `6.0s`) with every prompt (CLI, HTML board, and Markdown sheets) and automatically append *"Clean frame without text or watermarks."*
+Tag every scene with **one** unified visual mode:
+
+1. **`AI_CINEMATIC_CLIP` (`FLOW_CLIP`)** — *Google Flow / Veo / Omni Photorealistic Motion (`flow_dropin` default at `\$0` API cost)*
+   - **Auto Prompt Guard & Duration Lock:** Always include target clip duration (e.g. `3.5s`, `6.0s`) with every prompt and automatically append *"Clean frame without text or watermarks."*
    - Drop `.mp4` files into `projects/<slug>/assets/hero_clips/<scene_id>.mp4` (audio auto-stripped, cinema-graded, normalized to `30 FPS`).
-2. **`NANO_STILL`** — *Nano Banana Cutaways + Mandatory 2.5D Camera Motion*
-   - **Auto Prompt Guard & Duration Lock:** Always include target on-screen duration with every prompt and automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
-   - Drop images into `projects/<slug>/assets/images/<scene_id>.png`. **NEVER flat static holds** — animate every still smoothly (`zoom_out_parallax`, `pan_right_push`, `zoom_in_parallax`) with Origin Loop cinema grade.
-3. **`LIVE_WHITEBOARD`** — *Bespoke Colored Engineering Explainers, Manim/PyCairo Physics & Compact Modern Cards*
-   - **Real Colored & Labeled Engineering Explainers Mandate:** NEVER fall back to flat text boxes when the narrator describes a physical mechanism, force, fluid flow, structural failure, or engineering comparison. Use our actual visual engines:
-     - **Manim / PyCairo Antialiased Physics Animations (`tools/graphics/math_animate.py` / PyCairo vector engine):** Smooth, richly colored physics/math/vector animations (forces, hydrostatic pressure gradients, fluid flow particles, live gauges, layered cross-sections) rendered at crisp 1080p with clear labels and exact `word_triggers`.
-     - **Bespoke Colored Physical Diagrams (HyperFrames/GSAP, PyCairo, or Remotion SVG):** Purpose-built, multi-layered, colored physical illustrations (water gradients, granite boulders, terracotta clay platelets, concrete faces, steel pipes, animated arrows, fracture cracks) custom-drawn for that exact concept — **never recycled**.
-   - **Zero Diagram Template Repetition Lock (Hard QC Gate #11):** **NEVER** repeat the exact same SVG/diagram template across `> 2` consecutive scenes without a distinct visual mode change or continuous state progression (`Continuous Progressive Canvas Rule`).
-   - **Hard QC Gate #12 — Anti-Template-Spam Cap (Code-Enforced):**
-     - `StatImpactCard`: **MAX 3 per Long-Form** (**MAX 1 per Short**). Text cards are ONLY for rare emotional or historical punctuation — NEVER for physical mechanisms. Zero fake loading bars (use varied `kinetic_counter`, `split_comparison`, or `timeline_marker` layouts).
-     - `ModernStepBreakdown`: **MAX 2 per Long-Form** (**MAX 1 per Short**). Cards MUST be **compact and content-hugging** (auto-height around content — NEVER 75% empty dark rectangles!), paired with custom vector engineering icons, bold typography, and smooth animated connectors synced to `word_triggers` + UI tick SFX.
-     - `AnnotatedCalloutBoard`: 60/40 split spotlight cutaway with crisp labeled pointers, animated badges, and zoom focus rings (zero lines crossing text).
-4. **`CONCEPT_3D`** — *Colored, Lit & Labeled 3D Engineering Stage (`threejs_world` / `blender_world` / Shaded 3D Cutaways)*
-   - **Ban Generic Unlabeled Wireframe 3D Prisms (Hard Rule):** Permanently retired. `CONCEPT_3D` may ONLY show a **shaded, colored, lit, clearly labeled, domain-accurate 3D model or cutaway** (real `.glb`/Blender render, colored Three.js world, shaded 3D Pelton wheel, or lit topographic reservoir). Otherwise use an **Annotated Engineering Cutaway** (`NANO_STILL` + live callouts) or a bespoke colored physical engineering diagram.
-5. **`EXPLAINER_MAP`** — *`d3-geo` + `world-atlas` Physically Accurate Trajectories*
-   - Dense ocean/maritime waypoints along real straits and canals — **NEVER straight lines cutting across dry land**; pin labels must never collide with trajectory lines.
+2. **`NANO_STILL` (`NANO_CUTAWAY`)** — *High-Detail Nano Banana 3D Isometric Cutaways, Cross-Sections & Photorealistic Stills*
+   - **Replaces ALL raw-SVG diagrams and generic wireframe 3D:** Whenever narrating an internal mechanism, pressure force, cross-section, or comparison, generate a **high-detail stylized 3D isometric cutaway / studio engineering illustration** via Nano Banana (clean artwork, ZERO baked-in text) — then overlay **word-synced glowing spotlight rings, metric callout badges, and animated vector force arrows** via `OriginLoopShort.tsx` (`callouts[]` & `arrows[]`)!
+   - **Auto Prompt Guard & Duration Lock:** Always include target on-screen duration and automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
+   - Drop images into `projects/<slug>/assets/images/<scene_id>.png`. **NEVER flat static holds** — always apply smooth 2.5D camera motion (`zoom_in`, `zoom_out`, `pan_left`, `pan_right`, `focus_push`).
+3. **`EXPLAINER_MAP` (`SATELLITE_MAP`)** — *3D-Tilted Real Dark Satellite / Topographic Terrain + Glowing Route*
+   - Always render over a real dark satellite/topographic terrain artwork inside a 3D perspective camera (`OriginLoopShort.tsx` `SATELLITE_MAP`), with animated glowing trajectory curves and pulsing radar pins — **NEVER 2 lines on an empty dark screen**.
+4. **`CINEMA_STAT` (`CINEMA_STAT`)** — *Atmospheric Cinema-Backdrop Kinetic Metric (Max 1 per Short, Max 3 per Long-Form)*
+   - Always backed by a deeply blurred, cinema-graded scene image + subtle blueprint grid + animated kinetic number counter — **NEVER a small text card floating in 80% empty black space**.
+5. **`LIVE_WHITEBOARD` (Optional Physics-Only via Manim/PyCairo `math_animate.py`):**
+   - Reserved ONLY for genuine animated fluid/physics equations where `NANO_CUTAWAY` + animated `ForceArrow` vectors aren't sufficient. Keep Gate #11 (zero >2 consecutive diagram repeats) and Gate #12 (anti-template-spam cap) enforced.
 
 ---
 
