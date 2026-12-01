@@ -83,6 +83,48 @@ def _create_antigravity_conversation(title: str, prompt_text: str, tags: list[st
     }
 
 
+def _get_antigravity_conv_state(conv_id: str | None) -> str | None:
+    """Return 'RUNNING' or 'IDLE' for a launched Antigravity conversation, or None."""
+    if not conv_id:
+        return None
+    addr = (os.getenv("ANTIGRAVITY_LS_ADDRESS") or "").strip()
+    csrf = (os.getenv("ANTIGRAVITY_CSRF_TOKEN") or "").strip()
+    if not addr or not csrf:
+        return None
+    try:
+        r = requests.post(
+            f"http://{addr}/product.v1.ConversationService/GetConversation",
+            headers={
+                "Content-Type": "application/json",
+                "Connect-Protocol-Version": "1",
+                "x-antigravity-csrf-token": csrf,
+            },
+            json={"conversationId": conv_id},
+            timeout=1.5,
+        )
+        if r.status_code != 200:
+            return None
+        rs = (r.json().get("state") or {}).get("runState") or ""
+        if "RUNNING" in rs:
+            return "RUNNING"
+        if "IDLE" in rs:
+            return "IDLE"
+        return rs or None
+    except Exception:
+        return None
+
+
+def _enrich_weekly_state(st: dict[str, Any]) -> dict[str, Any]:
+    st["antigravity_connected"] = _antigravity_connected()
+    for s in st.get("slots") or []:
+        cid = s.get("launched_conv_id")
+        if cid and s.get("status") == "pending":
+            s["ag_run_state"] = _get_antigravity_conv_state(cid) or "LAUNCHED"
+        else:
+            s["ag_run_state"] = None
+    return st
+
+
 def _episode_detail_payload(slug: str, db_path: Path | None = None) -> dict[str, Any]:
     detail = studio_db.get_episode_detail(slug, db_path=db_path)
     ep = detail["episode"]
@@ -278,6 +320,9 @@ HTML_PAGE = r"""<!doctype html>
   .b-day { background: #182744; color: var(--text); }
   .b-next { background: var(--gold); color: #070B14; }
   .b-done { background: rgba(34, 197, 94, 0.18); color: #4ADE80; border: 1px solid rgba(34, 197, 94, 0.4); }
+  .b-running { background: rgba(34, 197, 94, 0.22); color: #86EFAC; border: 1px solid #22C55E; animation: olPulse 1.6s infinite; }
+  .b-ready { background: rgba(56, 189, 248, 0.2); color: #7DD3FC; border: 1px solid #38BDF8; }
+  @keyframes olPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.58; } }
   .b-fail { background: rgba(239, 68, 68, 0.18); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.4); }
   .b-warn { background: rgba(255, 212, 0, 0.16); color: var(--gold); border: 1px solid rgba(255, 212, 0, 0.4); }
   .b-everyday_design { background: rgba(56, 189, 248, 0.15); color: var(--cyan); }
@@ -558,9 +603,19 @@ function renderWeek() {
   for (const s of STATE.slots) {
     const isDone = s.status === "done";
     const isNext = s.id === upNextId;
+    const agState = s.ag_run_state;
     const cls = isDone ? "card done" : (isNext ? "card up-next" : "card");
     const pillarLbl = PILLAR_LABELS[s.pillar] || s.pillar;
     const doneDate = s.completed_at ? s.completed_at.slice(0, 10) : "";
+
+    let agBadge = "";
+    if (!isDone && agState === "RUNNING") {
+      agBadge = '<span class="badge b-running">⚡ Running in Antigravity...</span>';
+    } else if (!isDone && agState === "IDLE") {
+      agBadge = '<span class="badge b-ready">✅ Ready in Antigravity (Check Sidebar)</span>';
+    } else if (!isDone && agState) {
+      agBadge = '<span class="badge b-ready">🚀 Sent to Antigravity</span>';
+    }
 
     html += `
       <div class="${cls}" id="card-${s.id}">
@@ -569,6 +624,7 @@ function renderWeek() {
             <div class="badges">
               <span class="badge b-day">Day ${s.slot_day}</span>
               ${isNext ? '<span class="badge b-next">👉 Active / Up Next</span>' : ''}
+              ${agBadge}
               ${isDone ? `<span class="badge b-done">✓ Done · ${esc(doneDate)} (Locked)</span>` : ''}
               <span class="badge b-${esc(s.pillar)}">${esc(pillarLbl)}</span>
               <span class="badge b-proof">${esc(s.proof_metric || s.source)} · Score ${Number(s.demand_score || 0).toFixed(0)}</span>
@@ -582,7 +638,7 @@ function renderWeek() {
           </div>
           <div class="card-actions">
             ${isDone ? '' : `
-              <button class="btn btn-launch btn-sm" id="launch-${s.id}" onclick="launchInAntigravity(${s.id})">🚀 Start in Antigravity</button>
+              ${agState ? `<button class="btn btn-cyan btn-sm" onclick="switchTab('prod')">🎬 Open Production</button>` : `<button class="btn btn-launch btn-sm" id="launch-${s.id}" onclick="launchInAntigravity(${s.id})">🚀 Start in Antigravity</button>`}
               <button class="btn btn-ghost btn-sm" onclick="toggleCustom(${s.id})">✎ My Topic</button>
               <button class="btn btn-ghost btn-sm" id="swap-${s.id}" onclick="swapSlot(${s.id})">↻ Swap</button>
               <button class="btn btn-done btn-sm" onclick="askMarkDone(${s.id})">✓ Mark Done</button>
@@ -914,6 +970,11 @@ async function checkDuplicateIdea() {
 }
 
 loadState();
+setInterval(() => {
+  if (STATE && (STATE.slots || []).some(s => s.ag_run_state === "RUNNING")) {
+    loadState();
+  }
+}, 8000);
 </script>
 </body>
 </html>
@@ -952,8 +1013,7 @@ def _make_handler(db_path: Path | None = None):
                 self.wfile.write(body)
                 return
             if parsed.path == "/api/state":
-                st = studio_db.get_weekly_state(db_path=db_path)
-                st["antigravity_connected"] = _antigravity_connected()
+                st = _enrich_weekly_state(studio_db.get_weekly_state(db_path=db_path))
                 self._send_json(st)
                 return
             if parsed.path == "/api/episodes":
@@ -1014,8 +1074,12 @@ def _make_handler(db_path: Path | None = None):
                         "and Flow/Nano prompts synced to studio.db) and pause for my approval."
                     )
                     launch = _create_antigravity_conversation(title, prompt, tags=["origin-loop", slot["pillar"]])
-                    act["state"]["antigravity_connected"] = _antigravity_connected()
-                    self._send_json({**launch, "state": act["state"]})
+                    if launch.get("conversation_id"):
+                        act = studio_db.set_active_weekly_slot(
+                            slot_id, launched_conv_id=launch["conversation_id"], db_path=db_path
+                        )
+                    st = _enrich_weekly_state(act["state"])
+                    self._send_json({**launch, "state": st})
                     return
                 if parsed.path == "/api/episode/check":
                     slug = str(body.get("slug") or "").strip()

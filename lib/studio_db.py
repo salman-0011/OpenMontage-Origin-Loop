@@ -232,6 +232,11 @@ def init_db(db_path: Path | None = None) -> Path:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(episodes)").fetchall()}
         if "angle_statement" not in cols:
             conn.execute("ALTER TABLE episodes ADD COLUMN angle_statement TEXT")
+        wcols = {r["name"] for r in conn.execute("PRAGMA table_info(weekly_slots)").fetchall()}
+        if "launched_conv_id" not in wcols:
+            conn.execute("ALTER TABLE weekly_slots ADD COLUMN launched_conv_id TEXT")
+        if "launched_at" not in wcols:
+            conn.execute("ALTER TABLE weekly_slots ADD COLUMN launched_at TEXT")
         now = _now_iso()
         for k, v in DEFAULT_PREFS.items():
             conn.execute(
@@ -1520,9 +1525,15 @@ def replace_pending_slot(
     return get_weekly_state(db_path=db_path)
 
 
-def set_active_weekly_slot(slot_id: int, *, db_path: Path | None = None) -> dict[str, Any]:
+def set_active_weekly_slot(
+    slot_id: int,
+    *,
+    launched_conv_id: str | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
     """Pin a specific pending slot as the active topic synced across UI and `studio.py today`."""
     init_db(db_path)
+    now = _now_iso()
     with connect(db_path) as conn:
         row = conn.execute("SELECT * FROM weekly_slots WHERE id = ?", (int(slot_id),)).fetchone()
         if not row:
@@ -1532,6 +1543,12 @@ def set_active_weekly_slot(slot_id: int, *, db_path: Path | None = None) -> dict
         conn.execute(
             "INSERT INTO studio_prefs(key, value, updated_at) VALUES ('active_weekly_slot_id', ?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-            (str(int(slot_id)), _now_iso()),
+            (str(int(slot_id)), now),
         )
+        if launched_conv_id:
+            conn.execute(
+                "UPDATE weekly_slots SET launched_conv_id = ?, launched_at = ? WHERE id = ?",
+                (str(launched_conv_id), now, int(slot_id)),
+            )
+        row = conn.execute("SELECT * FROM weekly_slots WHERE id = ?", (int(slot_id),)).fetchone()
     return {"slot": dict(row), "state": get_weekly_state(db_path=db_path)}
