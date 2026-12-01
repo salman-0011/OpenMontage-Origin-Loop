@@ -1212,11 +1212,25 @@ def _today_date_str() -> str:
 
 
 def sync_episodes_into_history(db_path: Path | None = None) -> int:
-    """Ensure every existing Origin Loop episode in `episodes` is permanently recorded in `topic_history`."""
+    """Record ONLY truly completed episodes (qc_pass/published/done) in `topic_history`."""
     init_db(db_path)
     added = 0
     with connect(db_path) as conn:
-        eps = conn.execute("SELECT slug, title, created_at, updated_at FROM episodes").fetchall()
+        # Remove any prematurely recorded history row for episodes still in planned/draft status
+        conn.execute(
+            """
+            DELETE FROM topic_history
+            WHERE outcome = 'episode'
+              AND notes LIKE 'episode:%'
+              AND substr(notes, 9) IN (
+                  SELECT slug FROM episodes WHERE status NOT IN ('qc_pass', 'published', 'delivered', 'done')
+              )
+            """
+        )
+        eps = conn.execute(
+            "SELECT slug, title, created_at, updated_at FROM episodes "
+            "WHERE status IN ('qc_pass', 'published', 'delivered', 'done')"
+        ).fetchall()
         for ep in eps:
             fp = topic_fingerprint(f"{ep['title']} {ep['slug']}")
             ts = ep["updated_at"] or ep["created_at"] or _now_iso()
@@ -1299,7 +1313,7 @@ def check_topic_duplicate(
             continue
         overlap = len(t_toks & e_toks)
         ratio = overlap / max(1, min(len(t_toks), len(e_toks)))
-        if (overlap >= 2 and ratio >= 0.45) or (overlap >= 3):
+        if (overlap >= 2 and ratio >= 0.45) or (overlap >= 3) or (len(t_toks) <= 2 and overlap >= 1 and ratio >= 0.5):
             return item
     return None
 

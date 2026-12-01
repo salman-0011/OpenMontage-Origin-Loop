@@ -242,6 +242,10 @@ def _episode_detail_payload(slug: str, db_path: Path | None = None) -> dict[str,
             "pinned_comment": seo_raw.get("pinned_comment") or "",
         }
 
+    prefs = studio_db.get_prefs(db_path=db_path)
+    ep_conv_id = prefs.get(f"episode_conv:{slug}")
+    ep_ag_state = _get_antigravity_conv_state(ep_conv_id) if ep_conv_id else None
+
     return {
         "episode": {
             "slug": ep["slug"],
@@ -251,6 +255,7 @@ def _episode_detail_payload(slug: str, db_path: Path | None = None) -> dict[str,
             "angle_statement": ep.get("angle_statement"),
             "duration_s": ep.get("duration_s"),
             "api_cost_usd": ep.get("api_cost_usd", 0.0),
+            "ag_run_state": ep_ag_state,
         },
         "prompts": prompts,
         "seo": seo_obj,
@@ -858,10 +863,16 @@ function renderEpisodeDeck() {
     promptsHtml = '<p style="color:var(--muted)">No Flow/Nano prompts registered for this episode yet.</p>';
   }
 
+  const epAgBadge = ep.ag_run_state === "RUNNING"
+    ? '<span class="badge b-running" style="margin-left:8px">⚡ Rendering in Antigravity...</span>'
+    : (ep.ag_run_state === "IDLE"
+      ? '<span class="badge b-ready" style="margin-left:8px">✅ Ready in Antigravity</span>'
+      : '');
+
   deck.innerHTML = `
     <div class="deck-head">
       <div>
-        <h2>${esc(ep.title)}</h2>
+        <h2>${esc(ep.title)}${epAgBadge}</h2>
         <div style="font-size:12px;color:var(--muted)">
           Slug: <code>${esc(ep.slug)}</code> · Format: <strong>${esc(ep.format)}</strong> · Facts: <strong>${d.facts_count}</strong>
         </div>
@@ -915,7 +926,8 @@ async function continueEpisodeInAntigravity(slug) {
   try {
     const res = await api("/api/episode/launch", "POST", { slug });
     if (res.launched) {
-      showToast(`🚀 Opened Antigravity chat to continue '${slug}'!`);
+      showToast(`🚀 Opened Antigravity chat to render '${slug}'! Check sidebar.`);
+      openEpisode(slug);
     } else {
       showToast(`Tell Antigravity: "continue production for ${slug}"`);
     }
@@ -1116,6 +1128,9 @@ setInterval(() => {
   if (STATE && (STATE.slots || []).some(s => s.ag_run_state === "RUNNING")) {
     loadState();
   }
+  if (ACTIVE_SLUG && ACTIVE_DETAIL && ACTIVE_DETAIL.episode && ACTIVE_DETAIL.episode.ag_run_state === "RUNNING") {
+    openEpisode(ACTIVE_SLUG);
+  }
 }, 8000);
 </script>
 </body>
@@ -1265,6 +1280,8 @@ def _make_handler(db_path: Path | None = None):
                         f"production/render and 12-Gate QC (`studio.py qc {slug}`)."
                     )
                     launch = _create_antigravity_conversation(title, prompt, tags=["origin-loop", "production"])
+                    if launch.get("conversation_id"):
+                        studio_db.set_pref(f"episode_conv:{slug}", launch["conversation_id"], db_path=db_path)
                     self._send_json(launch)
                     return
                 self._send_json({"error": "Unknown endpoint"}, status=HTTPStatus.NOT_FOUND)
