@@ -36,7 +36,11 @@ import requests
 from PIL import Image
 
 from lib import studio_db
-from lib.origin_loop_utils import apply_prompt_guard, audit_origin_loop_episode
+from lib.origin_loop_utils import (
+    apply_prompt_guard,
+    audit_origin_loop_episode,
+    normalize_prompt_duration_s,
+)
 from lib.topic_scout import (
     generate_locked_week,
     set_custom_weekly_slot,
@@ -204,7 +208,12 @@ def _episode_detail_payload(slug: str, db_path: Path | None = None) -> dict[str,
         if mod not in ("AI_CINEMATIC_CLIP", "NANO_STILL"):
             continue
         t0, t1 = sc.get("start_s"), sc.get("end_s")
-        dur_lbl = f"{round(float(t1) - float(t0), 1):.1f}s" if (t0 is not None and t1 is not None) else ""
+        dur_int = (
+            normalize_prompt_duration_s(float(t1) - float(t0), mod)
+            if (t0 is not None and t1 is not None)
+            else None
+        )
+        dur_lbl = f"{dur_int}s" if dur_int is not None else ""
         raw_p = (sc.get("prompt") or sc.get("description") or "").strip()
         if mod == "AI_CINEMATIC_CLIP":
             prefix = f"[{aspect}, {dur_lbl} clip, cinematic 35mm realism]" if dur_lbl else f"[{aspect} cinematic 35mm realism]"

@@ -26,7 +26,11 @@ import webbrowser
 from pathlib import Path
 
 from lib import studio_db
-from lib.origin_loop_utils import apply_prompt_guard, audit_origin_loop_episode
+from lib.origin_loop_utils import (
+    apply_prompt_guard,
+    audit_origin_loop_episode,
+    normalize_prompt_duration_s,
+)
 from lib.topic_scout import generate_locked_week, run_topic_scout
 from lib.weekly_ui import serve_weekly_ui
 
@@ -53,14 +57,16 @@ def _cmd_list(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _scene_duration_info(sc: dict) -> tuple[float | None, str, str]:
+def _scene_duration_info(sc: dict) -> tuple[int | None, str, str]:
     t0, t1 = sc.get("start_s"), sc.get("end_s")
+    mod = sc.get("module") or "AI_CINEMATIC_CLIP"
     if t0 is not None and t1 is not None:
-        dur = round(float(t1) - float(t0), 1)
-        m0, s0 = divmod(float(t0), 60)
-        m1, s1 = divmod(float(t1), 60)
-        span = f"{int(m0)}:{s0:04.1f}–{int(m1)}:{s1:04.1f}"
-        return dur, f"{dur:.1f}s", span
+        raw_dur = float(t1) - float(t0)
+        dur = normalize_prompt_duration_s(raw_dur, mod)
+        m0, s0 = divmod(int(round(float(t0))), 60)
+        m1, s1 = divmod(int(round(float(t1))), 60)
+        span = f"{int(m0)}:{s0:02d}–{int(m1)}:{s1:02d}"
+        return dur, f"{dur}s", span
     return None, "n/a", ""
 
 

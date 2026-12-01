@@ -35,6 +35,16 @@ ORIGIN_LOOP_CINEMA_GRADE_VF = (
 )
 
 
+def normalize_prompt_duration_s(duration_s: float | None, module: str = "AI_CINEMATIC_CLIP") -> int | None:
+    """Snap any scene duration to clean whole integer seconds (min 3s, max 8s for Veo clips)."""
+    if duration_s is None:
+        return None
+    sec = max(3, int(math.ceil(float(duration_s) - 1e-6)))
+    if module == "AI_CINEMATIC_CLIP":
+        return min(8, sec)
+    return sec
+
+
 def apply_prompt_guard(prompt: str, module: str) -> str:
     """Automatically append module-specific no-text/watermark guard clause."""
     raw = (prompt or "").strip()
@@ -626,20 +636,20 @@ def export_hero_clip_prompts(
             dur = sc.get("duration_seconds")
             if dur is None and "start_seconds" in sc and "end_seconds" in sc:
                 dur = round(float(sc["end_seconds"]) - float(sc["start_seconds"]), 2)
-            dur = dur or 6.0
+            dur_int = normalize_prompt_duration_s(float(dur) if dur is not None else 5.0, "AI_CINEMATIC_CLIP") or 4
             t0 = sc.get("start_seconds", sc.get("start_s"))
             t1 = sc.get("end_seconds", sc.get("end_s"))
-            span_txt = f" ({float(t0):.1f}s–{float(t1):.1f}s)" if (t0 is not None and t1 is not None) else ""
+            span_txt = f" ({int(round(float(t0)))}s–{int(round(float(t1)))}s)" if (t0 is not None and t1 is not None) else ""
             raw_prompt = (
                 sc.get("veo_prompt")
                 or sc.get("visual_prompt")
                 or sc.get("description")
                 or "Cinematic photorealistic engineering visualization."
             ).strip()
-            full_prompt = apply_prompt_guard(f"[{aspect}, {dur:.1f}s clip, cinematic 35mm realism] {raw_prompt}", "AI_CINEMATIC_CLIP")
+            full_prompt = apply_prompt_guard(f"[{aspect}, {dur_int}s clip, cinematic 35mm realism] {raw_prompt}", "AI_CINEMATIC_CLIP")
             lines.extend([
-                f"## {idx}. `{sid}` ({dur:.1f}s — {aspect})",
-                f"- **Target Clip Duration:** `{dur:.1f}s`{span_txt}",
+                f"## {idx}. `{sid}` ({dur_int}s — {aspect})",
+                f"- **Target Clip Duration:** `{dur_int}s`{span_txt}",
                 f"- **Drop-In File:** `assets/hero_clips/{sid}.mp4`",
                 f"- **Beat Purpose:** {sc.get('beat_purpose') or sc.get('narration_excerpt') or sc.get('title') or 'Hero cinematic moment'}",
                 "",
@@ -813,18 +823,18 @@ def export_nano_still_prompts(
             dur = sc.get("duration_seconds")
             if dur is None and t0 is not None and t1 is not None:
                 dur = round(float(t1) - float(t0), 2)
-            dur = float(dur) if dur is not None else 6.0
-            span_txt = f" ({float(t0):.1f}s–{float(t1):.1f}s)" if (t0 is not None and t1 is not None) else ""
+            dur_int = normalize_prompt_duration_s(float(dur) if dur is not None else 4.0, "NANO_STILL") or 3
+            span_txt = f" ({int(round(float(t0)))}s–{int(round(float(t1)))}s)" if (t0 is not None and t1 is not None) else ""
             raw_prompt = (
                 sc.get("image_prompt")
                 or sc.get("visual_prompt")
                 or sc.get("description")
                 or "Photorealistic high-detail engineering cutaway visualization."
             ).strip()
-            full_prompt = apply_prompt_guard(f"[{aspect}, {dur:.1f}s animated still, cinematic photorealistic still] {raw_prompt}", "NANO_STILL")
+            full_prompt = apply_prompt_guard(f"[{aspect}, {dur_int}s animated still, cinematic photorealistic still] {raw_prompt}", "NANO_STILL")
             lines.extend([
-                f"## {idx}. `{sid}` ({dur:.1f}s — {aspect})",
-                f"- **Target On-Screen Duration:** `{dur:.1f}s`{span_txt}",
+                f"## {idx}. `{sid}` ({dur_int}s — {aspect})",
+                f"- **Target On-Screen Duration:** `{dur_int}s`{span_txt}",
                 f"- **Drop-In File:** `assets/images/{sid}.png` *(also accepts `.jpg` / `.webp`)*",
                 f"- **Beat Purpose:** {sc.get('beat_purpose') or sc.get('narration_excerpt') or sc.get('title') or 'High-detail cutaway still'}",
                 f"- **Planned Camera Motion:** `{sc.get('camera_motion') or 'zoom_in_parallax'}`",

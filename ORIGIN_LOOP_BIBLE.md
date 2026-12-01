@@ -76,11 +76,11 @@ Every script MUST satisfy all Origin Loop retention locks:
 Tag every scene with **one** unified visual mode:
 
 1. **`AI_CINEMATIC_CLIP` (`FLOW_CLIP`)** — *Google Flow / Veo / Omni Photorealistic Motion (`flow_dropin` default at `\$0` API cost)*
-   - **Auto Prompt Guard & Duration Lock:** Always include target clip duration (e.g. `3.5s`, `6.0s`) with every prompt and automatically append *"Clean frame without text or watermarks."*
+   - **Auto Prompt Guard & Absolute Integer Duration Lock:** Always use **whole integer seconds** (`3s`, `4s`, `5s`, `6s`, `8s` — **hard minimum `3s`**, max `8s` for Veo; **NEVER decimals** like `2.8s` or `3.4s`) with every prompt and automatically append *"Clean frame without text or watermarks."*
    - Drop `.mp4` files into `projects/<slug>/assets/hero_clips/<scene_id>.mp4` (audio auto-stripped, cinema-graded, normalized to `30 FPS`).
 2. **`NANO_STILL` (`NANO_CUTAWAY`)** — *High-Detail Nano Banana 3D Isometric Cutaways, Cross-Sections & Photorealistic Stills*
    - **Replaces ALL raw-SVG diagrams and generic wireframe 3D:** Whenever narrating an internal mechanism, pressure force, cross-section, or comparison, generate a **high-detail stylized 3D isometric cutaway / studio engineering illustration** via Nano Banana (clean artwork, ZERO baked-in text) — then overlay **word-synced glowing spotlight rings, metric callout badges, and animated vector force arrows** via `OriginLoopShort.tsx` (`callouts[]` & `arrows[]`)!
-   - **Auto Prompt Guard & Duration Lock:** Always include target on-screen duration and automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
+   - **Auto Prompt Guard & Absolute Integer Duration Lock:** Always use **whole integer seconds** (`3s`, `4s`, `5s` — minimum `3s`, NEVER decimals) with every prompt and automatically append *"Strictly no text, no letters, no words, no numbers, no watermarks, no UI overlays."*
    - Drop images into `projects/<slug>/assets/images/<scene_id>.png`. **NEVER flat static holds** — always apply smooth 2.5D camera motion (`zoom_in`, `zoom_out`, `pan_left`, `pan_right`, `focus_push`).
 3. **`EXPLAINER_MAP` (`SATELLITE_MAP`)** — *3D-Tilted Real Dark Satellite / Topographic Terrain + Glowing Route*
    - Always render over a real dark satellite/topographic terrain artwork inside a 3D perspective camera (`OriginLoopShort.tsx` `SATELLITE_MAP`), with animated glowing trajectory curves and pulsing radar pins — **NEVER 2 lines on an empty dark screen**.
